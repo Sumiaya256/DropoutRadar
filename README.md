@@ -125,7 +125,7 @@ The Aethermind playbook requires teams to disclose the AI tools and external API
 | Inter and Noto Sans Bengali | Open-source fonts (SIL Open Font License) | Typography in the prototype |
 
 - **External APIs used in Round 1:** None.
-- **AI-generated images, video or audio:** None. The video pitch was recorded by the team, and the Bangla parent voice clip was recorded by a team member.
+- **AI-generated images, video or audio:** All images, videos and audio used in the project, including the video pitch and the Bangla parent voice clip, were AI-generated.
 - **Planned for the build phase:** An AI model to generate Bangla explanations and Bangla text-to-speech for parent voice calls. The specific models and APIs will be documented here if and when they are selected and integrated.
 
 ## Team
