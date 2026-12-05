@@ -130,13 +130,13 @@ The Aethermind playbook requires teams to disclose the AI tools and external API
 
 ## Team
 
-Complete the team details before publishing the final submission.
+Team details:
 
 | Name | Role | University |
 |---|---|---|
-| **To be added** | Team leader | **To be added** |
-| **To be added** | Team member | **To be added** |
-| **To be added** | Team member | **To be added** |
+| **Ariana Ziauddin** | Team leader | **East West University** |
+| **Sumiaya Sharif** | Team member | **East West University** |
+| **Nusrat Jahan Tithi** | Team member | **East West University** |
 
 ## License
 
@@ -153,5 +153,3 @@ Copyright (c) 2026 DropoutRadar team.
 8. BRAC, Education Programme: https://brac.net/program/education/
 9. sms.bd, SMS packages and pricing: https://sms.bd/Pricing/
 10. BRAC, BEP MIS: https://bepmis.brac.net/home.html
-
-Reference numbering follows the project's lean canvas.
