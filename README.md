@@ -13,7 +13,7 @@ DropoutRadar is an early-warning concept for schools in Bangladesh. Class teache
 | Item | Link |
 |---|---|
 | Lean canvas (PDF) | [View Lean Canvas (PDF)](https://drive.google.com/file/d/1WGxSzepY8SKkfB_W44fesCRMrZ_RlWPa/view?usp=sharing) |
-| Video pitch (maximum 3 minutes) | **To be added:** public or unlisted YouTube link |
+| Video pitch (maximum 3 minutes) |[Watch the 3-minute video pitch](https://www.youtube.com/watch?v=yLRj4l9QLnU) |
 | GitHub repository | [Sumiaya256/DropoutRadar](https://github.com/Sumiaya256/DropoutRadar) |
 | Interactive prototype | [Open the interactive Figma prototype](https://www.figma.com/proto/Kez2nqSQEggPGYl99qQKxB/DropoutRadar-%E2%80%93-Interactive-Prototype?node-id=2-31&p=f&t=t9hlFCJZxmGaK734-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=2%3A31) |
 
