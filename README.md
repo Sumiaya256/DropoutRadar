@@ -57,6 +57,19 @@ The following are proposed starting rules for the prototype and pilot. Each trig
 
 Teachers can see the reasons behind each risk level, rather than only seeing a colour. These thresholds are initial assumptions and will need to be evaluated using pilot data.
 
+## Tech stack (planned for the build phase)
+
+| Tool | What it does | Why we chose it |
+|---|---|---|
+| ![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white) | Screens and backend | One app and one deploy |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) | Programming language | Catches type mistakes before the app runs |
+| ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white) | Styling | Styles are written next to each screen element |
+| ![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=black) | Database, login, file storage | Our data fits tables, and it has a free plan |
+| ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) | Hosting | Free plan, and every push deploys |
+| ![Google Cloud](https://img.shields.io/badge/Google_Cloud_TTS-4285F4?logo=googlecloud&logoColor=white) | Bangla voice messages | Supports Bengali speech |
+| SheetJS | Excel upload | Reads `.xlsx` files |
+| AI model (to be decided) | Bangla explanation and SMS text | Claude Haiku or Gemini |
+
 ## Prototype screens
 
 The interactive Figma prototype demonstrates one school week using fictional sample student data (Rima, Class 8).
