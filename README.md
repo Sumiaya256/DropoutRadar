@@ -59,16 +59,21 @@ Teachers can see the reasons behind each risk level, rather than only seeing a c
 
 ## Tech stack (planned for the build phase)
 
-| Tool | What it does | Why we chose it |
-|---|---|---|
-| ![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white) | Screens and backend | One app and one deploy |
-| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) | Programming language | Catches type mistakes before the app runs |
-| ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white) | Styling | Styles are written next to each screen element |
-| ![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=black) | Database, login, file storage | Our data fits tables, and it has a free plan |
-| ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) | Hosting | Free plan, and every push deploys |
-| ![Google Cloud](https://img.shields.io/badge/Google_Cloud_TTS-4285F4?logo=googlecloud&logoColor=white) | Bangla voice messages | Supports Bengali speech |
-| SheetJS | Excel upload | Reads `.xlsx` files |
-| AI model (to be decided) | Bangla explanation and SMS text | Claude Haiku or Gemini |
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/nextdotjs/000000/ffffff" width="48" height="48" alt=""><br><b>Next.js</b><br>Runs our screens and backend in one app.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/typescript" width="48" height="48" alt=""><br><b>TypeScript</b><br>The language we write the app in.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/tailwindcss" width="48" height="48" alt=""><br><b>Tailwind CSS</b><br>Styles the screens.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/supabase" width="48" height="48" alt=""><br><b>Supabase</b><br>Stores data, logins and audio files.</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/vercel/000000/ffffff" width="48" height="48" alt=""><br><b>Vercel</b><br>Puts the app online.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/googlegemini" width="48" height="48" alt=""><br><b>Gemini API</b><br>Writes the Bangla explanation and voice message.</td>
+    <td align="center" width="25%"><img src="https://sheetjs.com/sketch128.png" width="48" height="48" alt=""><br><b>SheetJS</b><br>Reads uploaded Excel files.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/github/181717/ffffff" width="48" height="48" alt=""><br><b>GitHub</b><br>Keeps our code and its history.</td>
+  </tr>
+</table>
+
 
 ## Prototype screens
 
