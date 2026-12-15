@@ -3,29 +3,45 @@ import type { StudentWeek } from "../types";
 import { scoreStudent } from "./rules";
 
 const fine: StudentWeek = {
-  absencesLast10: 0,
-  previousMark: 80,
-  currentMark: 80,
+  unexplainedAbsencesLast10: 0,
+  excusedAbsencesLast10: 0,
+  previousPercent: 80,
+  currentPercent: 80,
   failedSubjects: 0,
   feeMonthsLate: 0,
   repeatingGrade: false,
 };
 
-const points = (change: Partial<StudentWeek>) =>
-  scoreStudent({ ...fine, ...change }).points;
+const check = (change: Partial<StudentWeek>) => scoreStudent({ ...fine, ...change });
+const points = (change: Partial<StudentWeek>) => check(change).points;
 
 test("a student with no warning signs is green", () => {
   expect(scoreStudent(fine).level).toBe("green");
 });
 
-test("absence counts from 3 days", () => {
-  expect(points({ absencesLast10: 2 })).toBe(0);
-  expect(points({ absencesLast10: 3 })).toBe(1);
+test("unexplained absence counts from 3 days", () => {
+  expect(points({ unexplainedAbsencesLast10: 2 })).toBe(0);
+  expect(points({ unexplainedAbsencesLast10: 3 })).toBe(1);
 });
 
-test("a mark drop counts from 15%", () => {
-  expect(points({ currentMark: 69 })).toBe(0);
-  expect(points({ currentMark: 68 })).toBe(1);
+test("excused leave adds no points but gives the teacher a note", () => {
+  const week = check({ excusedAbsencesLast10: 6 });
+  expect(week.points).toBe(0);
+  expect(week.level).toBe("green");
+  expect(week.notes).toHaveLength(1);
+});
+
+test("a short excused leave gives no note", () => {
+  expect(check({ excusedAbsencesLast10: 2 }).notes).toHaveLength(0);
+});
+
+test("a test result drop counts from 15%", () => {
+  expect(points({ currentPercent: 69 })).toBe(0);
+  expect(points({ currentPercent: 68 })).toBe(1);
+});
+
+test("with no earlier test, the drop rule is skipped", () => {
+  expect(points({ previousPercent: null, currentPercent: 10 })).toBe(0);
 });
 
 test("failing counts from 2 subjects", () => {
@@ -33,8 +49,8 @@ test("failing counts from 2 subjects", () => {
   expect(points({ failedSubjects: 2 })).toBe(1);
 });
 
-test("a mark drop and failed subjects give only 1 point", () => {
-  expect(points({ currentMark: 50, failedSubjects: 3 })).toBe(1);
+test("a result drop and failed subjects give only 1 point", () => {
+  expect(points({ currentPercent: 50, failedSubjects: 3 })).toBe(1);
 });
 
 test("fees count from 2 months late", () => {
@@ -43,5 +59,5 @@ test("fees count from 2 months late", () => {
 });
 
 test("two signs make a student red", () => {
-  expect(scoreStudent({ ...fine, absencesLast10: 5, repeatingGrade: true }).level).toBe("red");
+  expect(check({ unexplainedAbsencesLast10: 5, repeatingGrade: true }).level).toBe("red");
 });

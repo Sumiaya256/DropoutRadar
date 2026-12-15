@@ -1,7 +1,11 @@
 export type StudentWeek = {
-  absencesLast10: number;
-  previousMark: number;
-  currentMark: number;
+  // Absences in the last 10 school days, split by whether the family told the school.
+  unexplainedAbsencesLast10: number;
+  excusedAbsencesLast10: number;
+  // Overall test result as a percent of full marks (0 to 100), same grade, same year.
+  // previousPercent is null when there is no earlier test to compare with.
+  previousPercent: number | null;
+  currentPercent: number;
   failedSubjects: number;
   feeMonthsLate: number;
   repeatingGrade: boolean;
@@ -9,4 +13,10 @@ export type StudentWeek = {
 
 export type Level = "green" | "amber" | "red";
 
-export type Risk = { points: number; level: Level; reasons: string[] };
+// reasons add points. notes are information for the teacher and add no points.
+export type Risk = {
+  points: number;
+  level: Level;
+  reasons: string[];
+  notes: string[];
+};

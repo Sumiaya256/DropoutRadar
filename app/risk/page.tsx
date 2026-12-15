@@ -25,6 +25,11 @@ export default function RiskPage() {
                 {s.roll}. {s.name}
               </p>
               <p className="text-sm opacity-70">{s.reasons.join(" · ")}</p>
+                {s.notes.map((note) => (
+                <p key={note} className="text-sm italic opacity-70">
+                  Note: {note}
+                </p>
+              ))}
             </div>
             <RiskBadge level={s.level} />
           </li>
