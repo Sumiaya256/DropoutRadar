@@ -3,98 +3,129 @@
 Goal of the whole system: **notice the students who need support, before it is too late.**
 Every diagram below serves that one goal. They render on GitHub (Mermaid).
 
+Updated 17 Dec 2026: three school roles (Head Teacher, Class Teacher, Subject Teacher),
+marks and homework per subject, two kinds of absence, provenance on every record,
+access requests, a dashboard without AI, and Excel import from a fixed template without AI.
+The AI explains patterns our code has already found; it does not decide the risk colour.
+
 Contents
 1. Use case diagram: who uses the system and for what
 2. System architecture (deployment) diagram: what runs where
 3. Data flow diagram (level 1): how data moves from the school's records to action
 4. Entity relationship diagram: the database tables
-5. Sequence diagram: what happens when a teacher saves a week
+5. Sequence diagram: what happens when teachers save a week
 6. State diagram: the life of one flag, from "flagged" to "still enrolled"
+7. State diagram: a Subject Teacher's access request
 
 ---
 
 ## 1. Use case diagram
 
-Actors: class teacher, head teacher / NGO manager, parent. The AI services and the
-SMS gateway are external systems.
+Actors: Head Teacher (runs the school), Class Teacher (responsible for one section),
+Subject Teacher (teaches one subject in several classes), Guardian. One person can be
+both a Class Teacher and a Subject Teacher. The AI service and the SMS gateway are
+external systems.
 
 ```mermaid
 flowchart LR
-    CT([Class teacher])
-    HT([Head teacher / NGO manager])
-    P([Parent])
+    HT([Head Teacher])
+    CT([Class Teacher])
+    ST([Subject Teacher])
+    G([Guardian])
 
     subgraph DR[DropoutRadar]
-        UC1(Enter weekly attendance, marks, fees)
-        UC2(Upload an Excel sheet)
-        UC3(View risk list: Red / Amber / Green)
-        UC4(View student page: why this flag)
-        UC5(Preview and send Bangla voice message + SMS)
-        UC6(Log follow-up: call back, home visit)
-        UC7(View follow-up dashboard and class progress)
-        UC8(Manage class list and repeat-grade status)
-        UC9(Receive Bangla voice message / SMS)
-        UC10(Call the teacher back)
+        UC1(Enter weekly attendance: unexplained / excused, and fees)
+        UC2(Enter homework and test marks for own subject)
+        UC3(Import an Excel sheet from our template)
+        UC4(View risk list: Red / Amber / Green)
+        UC5(View student page: why this flag, who entered each number)
+        UC6(View dashboard charts)
+        UC7(Ask for the full student overview)
+        UC8(Approve or decline an access request)
+        UC9(Preview and send Bangla SMS + voice message)
+        UC10(Log follow-up: guardian call, home visit)
+        UC11(Receive Bangla SMS / voice message)
+        UC12(Call the Class Teacher back)
     end
 
     CT --- UC1
-    CT --- UC2
     CT --- UC3
     CT --- UC4
     CT --- UC5
     CT --- UC6
-    HT --- UC7
-    HT --- UC8
+    CT --- UC8
+    CT --- UC9
+    CT --- UC10
+    ST --- UC2
+    ST --- UC3
+    ST --- UC6
+    ST --- UC7
+    HT --- UC4
+    HT --- UC5
     HT --- UC6
-    P --- UC9
-    P --- UC10
+    G --- UC11
+    G --- UC12
 
-    UC2 -. includes .-> UC1
-    UC1 -. triggers .-> UC3
+    UC3 -. fills .-> UC1
+    UC3 -. fills .-> UC2
+    UC1 -. updates .-> UC4
+    UC2 -. updates .-> UC4
+    UC7 -. sent to .-> UC8
 ```
+
+Who sees what:
+
+| Role | Sees | Colours |
+|---|---|---|
+| Head Teacher | Whole school, every class and subject | Yes |
+| Class Teacher | Own section, all subjects | Yes |
+| Subject Teacher | Own subject in the classes they teach; the full student page only after the Class Teacher approves | Only after approval |
 
 ---
 
 ## 2. System architecture (deployment) diagram
 
-One Next.js app holds both the screens and the backend API, so there is no
-separate backend server to connect later. Everything except the AI and SMS
-providers runs on free tiers.
+One Next.js app holds both the screens and the backend, so there is no separate
+backend server to connect later. Row-level security in the database decides what
+each role may read and write. Everything runs on free tiers; SMS is demo only.
 
 ```mermaid
 flowchart TB
     subgraph Users
         T[Teacher's phone or laptop browser]
-        PP[Parent's phone]
+        PP[Guardian's phone]
     end
 
     subgraph Vercel["Vercel (Hobby, free)"]
-        FE[Next.js pages: the 5 screens]
-        API[Next.js API routes / server actions]
+        FE[Next.js pages: login, entry, import, risk list, student, follow-up, access, dashboard]
         RE[Risk engine: our 4 rules]
-        AIP[AI pipeline: facts to Bangla text, checks, fallback]
-        XL[Excel import: SheetJS + AI column matching]
+        PAT[Pattern finder: homework vs test gaps, with exact numbers]
+        XL[Excel import: SheetJS, fixed template, no AI]
+        CH[Dashboard charts: counts and averages, no AI]
+        AIP["AI pipeline (Dec 18): explain pattern, check numbers, template fallback"]
     end
 
     subgraph Supabase["Supabase (free)"]
-        DB[(Postgres database)]
-        AUTH[Auth: teacher and head-teacher logins]
-        ST[Storage: voice message audio files]
+        AUTH[Auth: one login per teacher]
+        DB[("Postgres + row-level security by role")]
+        STO[Storage: voice message audio]
     end
 
-    LLM[LLM API: Bangla explanation + SMS draft]
-    TTS[Text-to-speech API: Bangla voice]
-    SMS[SMS gateway, demo or real]
+    LLM["LLM API (Gemini): explanation + Bangla SMS"]
+    TTS["Text-to-speech (Gemini): Bangla voice"]
+    SMS[SMS gateway: demo mode]
 
-    T --> FE --> API
-    API --> RE
-    API --> AIP
-    API --> XL
-    API <--> DB
+    T --> FE
     FE <--> AUTH
+    FE <--> DB
+    FE --> RE
+    FE --> PAT
+    FE --> XL --> DB
+    FE --> CH
+    FE --> AIP
     AIP --> LLM
-    AIP --> TTS --> ST
-    API --> SMS --> PP
+    AIP --> TTS --> STO
+    AIP --> SMS --> PP
 ```
 
 ---
@@ -102,61 +133,94 @@ flowchart TB
 ## 3. Data flow diagram (level 1)
 
 External entities are rectangles, processes are rounded, data stores are cylinders.
+Every saved record keeps its provenance: who entered it, when, and whether it was
+typed or imported (with the file name).
 
 ```mermaid
 flowchart LR
-    CT[Class teacher]
-    HT[Head teacher / NGO manager]
-    P[Parent]
+    CT[Class Teacher]
+    ST[Subject Teacher]
+    HT[Head Teacher]
+    G[Guardian]
     LLM[LLM + TTS services]
 
-    P1(Step 1 · Collect: weekly entry or Excel upload)
-    P2(Step 2 · Clean: match names, fill gaps, weekly totals)
-    P3(Step 3 · Score: 4 rules to Red / Amber / Green)
-    P4(Step 4 · Explain and speak: Bangla reason, SMS, voice)
-    P5(Step 5 · Act and track: follow-up timeline)
+    P1(Step 1 · Collect: weekly entry or Excel template, with provenance)
+    P2(Step 2 · Check: roll numbers exist, marks 0 to 100, no duplicate week)
+    P3(Step 3 · Score: our 4 rules to Red / Amber / Green)
+    P4(Step 4 · Find patterns: homework vs test gaps, with exact numbers)
+    P5("Step 5 · Explain and message (Dec 18): AI reasons from our list, our checks, SMS, voice")
+    P6(Step 6 · Act and track: follow-up timeline)
 
-    D1[(Students and classes)]
-    D2[(Weekly records)]
-    D3[(Risk assessments)]
-    D4[(Messages)]
-    D5[(Follow-ups)]
+    D1[(Students, classes, subjects, teaching)]
+    D2[(Weekly records: absences, fees)]
+    D3[(Subject records: homework, tests)]
+    D7[(Import files)]
+    D4[(Risk assessments)]
+    D5[(Messages)]
+    D6[(Follow-ups)]
 
-    CT -- attendance, marks, fees --> P1
-    P1 -- raw week --> P2
-    D1 -- class list --> P2
+    CT -- absences, fees --> P1
+    ST -- homework, test marks --> P1
+    P1 -- raw rows --> P2
+    D1 -- class list, who teaches what --> P2
     P2 -- clean week --> D2
-    D2 -- last 10 school days, mark history --> P3
-    D1 -- repeat-grade flag --> P3
-    P3 -- level + reasons --> D3
-    D3 -- risk list, reasons --> CT
-    D3 -- facts for Red / Amber --> P4
-    P4 -- facts --> LLM
-    LLM -- Bangla text, audio --> P4
-    P4 -- message --> D4
-    D4 -- voice + SMS --> P
-    P -- call back --> CT
-    CT -- call / visit logged --> P5
-    P5 --> D5
-    D5 -- progress, still enrolled --> HT
-    D5 -. results tune the rules each term .-> P3
+    P2 -- clean week --> D3
+    P2 -- file name, who imported, rows saved / rejected --> D7
+    D2 -- last 10 school days, fees --> P3
+    D3 -- latest and previous test, failed subjects --> P3
+    D1 -- repeating the class --> P3
+    D3 -- homework and test history --> P4
+    P3 -- level, reasons --> CT
+    P3 -- level, reasons --> HT
+    P4 -- pattern notes --> CT
+    P4 -- own subject only --> ST
+    CT -- decides to act --> D4
+    D4 -- facts and pattern --> P5
+    P5 -- facts --> LLM
+    LLM -- reasons, Bangla text, audio --> P5
+    P5 -- checked message --> D5
+    D5 -- SMS + voice --> G
+    G -- call back --> CT
+    CT -- call / visit logged --> P6
+    P6 --> D6
+    D6 -- progress, still enrolled --> HT
+    D6 -. results tune the rules each term .-> P3
 ```
 
 ---
 
 ## 4. Entity relationship diagram
 
+Provenance columns: `entered_by` (the staff member who saved it), `source`
+(`typed` or `excel`), `import_id` (which file, when imported) and `entered_at`.
+`risk_assessment` is saved when a Class Teacher acts on a flag, so we keep exactly
+what they saw and which rules version produced it. The list itself is scored live
+from the latest records.
+
 ```mermaid
 erDiagram
-    SCHOOL ||--o{ CLASSROOM : has
     SCHOOL ||--o{ STAFF : employs
+    SCHOOL ||--o{ CLASSROOM : has
+    SCHOOL ||--o{ SUBJECT : teaches
+    STAFF ||--o{ CLASSROOM : "is Class Teacher of"
+    STAFF ||--o{ TEACHING : "teaches"
+    CLASSROOM ||--o{ TEACHING : "has subject teachers"
+    SUBJECT ||--o{ TEACHING : "taught as"
     CLASSROOM ||--o{ STUDENT : enrols
-    STAFF ||--o{ CLASSROOM : "teaches (class teacher)"
     STUDENT ||--o{ WEEKLY_RECORD : "has one per week"
-    STUDENT ||--o{ RISK_ASSESSMENT : "is scored each week"
+    STUDENT ||--o{ SUBJECT_RECORD : "has one per subject per week"
+    SUBJECT ||--o{ SUBJECT_RECORD : "is marked in"
+    STAFF ||--o{ IMPORT_FILE : uploads
+    IMPORT_FILE ||--o{ WEEKLY_RECORD : "filled"
+    IMPORT_FILE ||--o{ SUBJECT_RECORD : "filled"
+    STAFF ||--o{ WEEKLY_RECORD : "entered"
+    STAFF ||--o{ SUBJECT_RECORD : "entered"
+    STUDENT ||--o{ RISK_ASSESSMENT : "is flagged in"
     RISK_ASSESSMENT ||--o{ MESSAGE : "leads to"
     RISK_ASSESSMENT ||--o{ FOLLOW_UP : "is followed up by"
     STAFF ||--o{ FOLLOW_UP : logs
+    STAFF ||--o{ ACCESS_REQUEST : "asks (Subject Teacher)"
+    STUDENT ||--o{ ACCESS_REQUEST : "is about"
 
     SCHOOL {
         uuid id PK
@@ -164,19 +228,30 @@ erDiagram
         text district
         text plan "school or network"
     }
-    CLASSROOM {
-        uuid id PK
-        uuid school_id FK
-        int grade "6 to 10"
-        text section
-        uuid class_teacher_id FK
-    }
     STAFF {
         uuid id PK
         uuid school_id FK
+        uuid user_id FK "Supabase Auth login"
         text name
-        text role "class_teacher, head_teacher, ngo_manager"
+        bool is_head_teacher
         text phone
+    }
+    CLASSROOM {
+        uuid id PK
+        uuid school_id FK
+        int class_level "6 to 10"
+        text section "e.g. A"
+        uuid class_teacher_id FK
+    }
+    SUBJECT {
+        uuid id PK
+        uuid school_id FK
+        text name "Bangla, English, Mathematics..."
+    }
+    TEACHING {
+        uuid staff_id FK
+        uuid class_id FK
+        uuid subject_id FK
     }
     STUDENT {
         uuid id PK
@@ -185,19 +260,43 @@ erDiagram
         text name
         text guardian_name
         text guardian_phone
-        bool repeating_grade "set once a year"
+        bool repeating_class "set once a year"
         bool enrolled
     }
     WEEKLY_RECORD {
         uuid id PK
         uuid student_id FK
         date week_start
-        int days_present
-        int days_absent
+        int unexplained_absences
+        int excused_absences
         text absent_days "e.g. Su,Tu,We"
-        numeric test_mark
-        int failed_subjects
         int fee_months_due
+        uuid entered_by FK
+        text source "typed or excel"
+        uuid import_id FK "null when typed"
+        timestamptz entered_at
+    }
+    SUBJECT_RECORD {
+        uuid id PK
+        uuid student_id FK
+        uuid subject_id FK
+        date week_start
+        int homework_given
+        int homework_submitted
+        numeric homework_score_pct "0 to 100"
+        numeric test_pct "0 to 100, null if no test"
+        uuid entered_by FK
+        text source "typed or excel"
+        uuid import_id FK "null when typed"
+        timestamptz entered_at
+    }
+    IMPORT_FILE {
+        uuid id PK
+        uuid uploaded_by FK
+        text file_name
+        int rows_saved
+        int rows_rejected
+        timestamptz uploaded_at
     }
     RISK_ASSESSMENT {
         uuid id PK
@@ -206,8 +305,11 @@ erDiagram
         int points "0 to 4"
         text level "green, amber, red"
         jsonb reasons "which rules hit, with numbers"
-        text bangla_reason "AI-written, checked"
+        jsonb notes "excused leave, homework vs test gap"
+        text ai_explanation "Dec 18, checked, teacher only"
         text rules_version
+        uuid created_by FK
+        timestamptz created_at
     }
     MESSAGE {
         uuid id PK
@@ -222,49 +324,59 @@ erDiagram
         uuid id PK
         uuid assessment_id FK
         uuid staff_id FK
-        text step "message_sent, parent_called_back, home_visit, attendance_check"
+        text step "message_sent, guardian_called_back, home_visit, attendance_check"
         text status "to_do, done"
         date due_date
         timestamptz done_at
         text note
     }
+    ACCESS_REQUEST {
+        uuid id PK
+        uuid student_id FK
+        uuid requested_by FK "Subject Teacher"
+        text reason
+        text status "pending, approved, declined"
+        uuid decided_by FK "Class Teacher"
+        timestamptz requested_at
+        timestamptz decided_at
+    }
 ```
 
 ---
 
-## 5. Sequence diagram: teacher saves a week
+## 5. Sequence diagram: teachers save a week
 
 ```mermaid
 sequenceDiagram
-    actor CT as Class teacher
+    actor CT as Class Teacher
+    actor ST as Subject Teacher
     participant UI as Weekly entry screen
-    participant API as Next.js API
-    participant DB as Supabase Postgres
-    participant RE as Risk engine (our rules)
-    participant AI as AI pipeline
-    participant LLM as LLM + TTS
+    participant DB as Supabase (row-level security)
+    participant RE as Risk engine (our 4 rules)
+    participant PF as Pattern finder (our code)
+    participant AI as AI pipeline (Dec 18)
 
-    CT->>UI: Tap absences, type marks, set fees
-    CT->>UI: Save week and see risk list
-    UI->>API: POST /api/weeks (class, week, records)
-    API->>DB: Save weekly records
-    API->>DB: Read last 10 school days + mark history
-    API->>RE: Score each student
-    RE-->>API: Points, level, reasons (no AI)
-    API->>DB: Save risk assessments
-    loop Each Red or Amber student
-        API->>AI: Facts (absent 6 of 10, fees 2 months)
-        AI->>LLM: Write plain Bangla reason + SMS (max 70 characters)
-        LLM-->>AI: Draft text
-        AI->>AI: Check numbers match the facts and the length fits
-        alt Check fails
-            AI->>AI: Use a fixed Bangla template instead
-        end
-        AI-->>API: Bangla reason + SMS
+    CT->>UI: Unexplained / excused absences, fees
+    UI->>DB: Save weekly records (entered_by, source = typed)
+    DB-->>UI: Allowed only for own section
+    ST->>UI: Homework and test marks, own subject
+    UI->>DB: Save subject records (entered_by, source = typed)
+    DB-->>UI: Allowed only for own subject and classes
+    CT->>UI: Open risk list
+    UI->>DB: Read last 10 school days, tests, fees
+    UI->>RE: Score each student
+    RE-->>UI: Points, level, reasons (no AI)
+    UI->>PF: Homework and test history
+    PF-->>UI: Gap notes with exact numbers (no points)
+    UI-->>CT: Red / Amber / Green with reasons and notes
+    CT->>UI: Act on a flagged student
+    UI->>DB: Save risk assessment (what the teacher saw, rules version)
+    opt From Dec 18
+        UI->>AI: Facts and pattern
+        AI->>AI: LLM gives reasons from our list + one action
+        AI->>AI: Check every number, or use the template
+        AI-->>UI: Explanation (teacher only) + Bangla SMS
     end
-    API->>DB: Save reasons and message drafts
-    API-->>UI: Risk list (Red first)
-    UI-->>CT: Show Red / Amber / Green with reasons
 ```
 
 ---
@@ -274,11 +386,11 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Flagged: weekly score is Amber or Red
-    Flagged --> MessageSent: teacher sends voice + SMS
-    MessageSent --> ParentResponded: parent calls back
+    Flagged --> MessageSent: Class Teacher sends SMS + voice
+    MessageSent --> GuardianResponded: guardian calls back
     MessageSent --> VisitDue: no reply in 3 days
-    ParentResponded --> VisitDue: Red students
-    ParentResponded --> Watching: Amber students
+    GuardianResponded --> VisitDue: Red students
+    GuardianResponded --> Watching: Amber students
     VisitDue --> VisitDone: home visit logged
     VisitDone --> Watching
     Watching --> AttendanceCheck: 4 weeks after flag
@@ -290,3 +402,16 @@ stateDiagram-v2
 ```
 
 `Recovered` and `LeftSchool` feed the main metric: **flagged students still enrolled next term**.
+
+---
+
+## 7. State diagram: a Subject Teacher's access request
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Subject Teacher asks for the full student overview
+    Pending --> Approved: Class Teacher approves
+    Pending --> Declined: Class Teacher declines
+    Approved --> [*]: Subject Teacher sees all subjects and the colour for this student
+    Declined --> [*]: Subject Teacher keeps own subject only
+```
