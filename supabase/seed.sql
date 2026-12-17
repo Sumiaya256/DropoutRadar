@@ -238,4 +238,13 @@ select id, student_id,
             at time zone 'Asia/Dhaka' end                                -- Thursday 2 PM, Dhaka
 from plan;
 
+-- 11. Link the demo logins (created in Supabase → Authentication). Does nothing if they don't exist yet.
+update public.staff s set user_id = u.id
+from auth.users u,
+     (values ('Mahmuda Akter',  'head.teacher@shapla.test'),
+             ('Rafiqul Islam',  'class.teacher@shapla.test'),
+             ('Nasrin Sultana', 'english.teacher@shapla.test')) as v(name, email)
+where s.name = v.name and u.email = v.email
+  and s.school_id = (select id from public.school where name = 'Shapla Model High School');
+
 commit;
