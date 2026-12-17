@@ -145,7 +145,7 @@ flowchart LR
     LLM[LLM + TTS services]
 
     P1(Step 1 · Collect: weekly entry or Excel template, with provenance)
-    P2(Step 2 · Check: roll numbers exist, marks 0 to 100, no duplicate week)
+    P2(Step 2 · Check: roll numbers exist, marks 0 to the total, no duplicate result)
     P3(Step 3 · Score: our 4 rules to Red / Amber / Green)
     P4(Step 4 · Find patterns: homework vs test gaps, with exact numbers)
     P5("Step 5 · Explain and message (Dec 18): AI reasons from our list, our checks, SMS, voice")
@@ -153,7 +153,7 @@ flowchart LR
 
     D1[(Students, classes, subjects, teaching)]
     D2[(Weekly records: absences, fees)]
-    D3[(Subject records: homework, tests)]
+    D3[(Homework and tests: total marks once, one result per student)]
     D7[(Import files)]
     D4[(Risk assessments)]
     D5[(Messages)]
@@ -208,13 +208,15 @@ erDiagram
     SUBJECT ||--o{ TEACHING : "taught as"
     CLASSROOM ||--o{ STUDENT : enrols
     STUDENT ||--o{ WEEKLY_RECORD : "has one per week"
-    STUDENT ||--o{ SUBJECT_RECORD : "has one per subject per week"
-    SUBJECT ||--o{ SUBJECT_RECORD : "is marked in"
+    CLASSROOM ||--o{ ASSESSMENT : "is given"
+    SUBJECT ||--o{ ASSESSMENT : "has homework and tests"
+    ASSESSMENT ||--o{ ASSESSMENT_RESULT : "has one per student"
+    STUDENT ||--o{ ASSESSMENT_RESULT : "gets"
     STAFF ||--o{ IMPORT_FILE : uploads
     IMPORT_FILE ||--o{ WEEKLY_RECORD : "filled"
-    IMPORT_FILE ||--o{ SUBJECT_RECORD : "filled"
+    IMPORT_FILE ||--o{ ASSESSMENT_RESULT : "filled"
     STAFF ||--o{ WEEKLY_RECORD : "entered"
-    STAFF ||--o{ SUBJECT_RECORD : "entered"
+    STAFF ||--o{ ASSESSMENT_RESULT : "entered"
     STUDENT ||--o{ RISK_ASSESSMENT : "is flagged in"
     RISK_ASSESSMENT ||--o{ MESSAGE : "leads to"
     RISK_ASSESSMENT ||--o{ FOLLOW_UP : "is followed up by"
@@ -276,15 +278,25 @@ erDiagram
         uuid import_id FK "null when typed"
         timestamptz entered_at
     }
-    SUBJECT_RECORD {
+    ASSESSMENT {
         uuid id PK
-        uuid student_id FK
+        uuid class_id FK
         uuid subject_id FK
-        date week_start
-        int homework_given
-        int homework_submitted
-        numeric homework_score_pct "0 to 100"
-        numeric test_pct "0 to 100, null if no test"
+        text kind "homework or test"
+        text title "HW 3, CT 1"
+        date given_on
+        numeric total_marks "entered once, above 0"
+        uuid created_by FK
+        text source "typed or excel"
+        uuid import_id FK "null when typed"
+        timestamptz created_at
+    }
+    ASSESSMENT_RESULT {
+        uuid id PK
+        uuid assessment_id FK
+        uuid student_id FK
+        text status "submitted or not_submitted"
+        numeric marks "0 to total, empty when not submitted"
         uuid entered_by FK
         text source "typed or excel"
         uuid import_id FK "null when typed"
@@ -360,7 +372,7 @@ sequenceDiagram
     UI->>DB: Save weekly records (entered_by, source = typed)
     DB-->>UI: Allowed only for own section
     ST->>UI: Homework and test marks, own subject
-    UI->>DB: Save subject records (entered_by, source = typed)
+    UI->>DB: Save results (entered_by, source = typed)
     DB-->>UI: Allowed only for own subject and classes
     CT->>UI: Open risk list
     UI->>DB: Read last 10 school days, tests, fees
