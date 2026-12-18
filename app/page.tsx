@@ -1,19 +1,11 @@
-"use client";
-
 // app/page.tsx
-// The front door: logged in → your first page; logged out → the login page.
+// The page itself is a tiny Server Component, so it can tell Next.js that this page loads
+// its data in the browser after login (no instant navigation expected). The screen is in view.tsx.
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { getMe } from "@/lib/auth";
-import { homePath } from "@/lib/roles";
+import { Home } from "./view";
 
-export default function Home() {
-  const router = useRouter();
+export const instant = false;
 
-  useEffect(() => {
-    getMe().then((me) => router.replace(me ? homePath(me.role) : "/login"));
-  }, [router]);
-
-  return <p className="p-6 opacity-70">Loading…</p>;
+export default function Page() {
+  return <Home />;
 }

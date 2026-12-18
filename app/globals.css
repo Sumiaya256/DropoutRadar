@@ -1,26 +1,47 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* DropoutRadar look: Notion-like paper, indigo for actions, Red / Amber / Green only for risk.
+   Every text colour here was checked for contrast (4.5:1 or more on its background). */
+@theme {
+  --color-paper: #fbfaf7;      /* page */
+  --color-side: #f3f1ec;       /* sidebar, quiet boxes */
+  --color-line: #e6e2da;       /* borders */
+  --color-line-soft: #eeebe4;  /* lines between rows */
+  --color-ink: #2f2b26;        /* text */
+  --color-muted: #6b655c;      /* supporting text */
+  --color-brand: #3440b5;      /* buttons, links, selected */
+  --color-brand-dark: #2a3492;
+  --color-brand-soft: #eceefb;
+  --color-red: #b42318;
+  --color-red-bg: #fdecea;
+  --color-amber: #8a5a00;
+  --color-amber-bg: #fff3d6;
+  --color-amber-dot: #e8a317;
+  --color-green: #176b43;
+  --color-green-bg: #e5f5ec;
+  --color-sage: #4f6b54;       /* the Green strip */
+  --font-sans: var(--font-geist-sans), "Noto Sans Bengali", "Bangla Sangam MN", system-ui, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* Text size grows on bigger screens. Every Tailwind size and gap is measured from this
+   base (rem), so the whole page scales together. 100% = 16px (phones and tablets). */
+html {
+  font-size: 100%;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@media (min-width: 1024px) {
+  html { font-size: 112.5%; } /* laptops: 18px */
+}
+@media (min-width: 1280px) {
+  html { font-size: 118.75%; } /* large laptops and desktop screens: 19px */
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Numbers line up in columns */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
