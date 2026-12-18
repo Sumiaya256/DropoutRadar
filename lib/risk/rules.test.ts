@@ -9,7 +9,7 @@ const fine: StudentWeek = {
   currentPercent: 80,
   failedSubjects: 0,
   feeMonthsLate: 0,
-  repeatingGrade: false,
+  repeatingClass: false,
 };
 
 const check = (change: Partial<StudentWeek>) => scoreStudent({ ...fine, ...change });
@@ -59,5 +59,14 @@ test("fees count from 2 months late", () => {
 });
 
 test("two signs make a student red", () => {
-  expect(check({ unexplainedAbsencesLast10: 5, repeatingGrade: true }).level).toBe("red");
+  expect(check({ unexplainedAbsencesLast10: 5, repeatingClass: true }).level).toBe("red");
+});
+test("with no test yet, the drop rule is skipped", () => {
+  expect(points({ previousPercent: 70, currentPercent: null })).toBe(0);
+});
+
+test("labels are short and use one decimal", () => {
+  const r = check({ previousPercent: 76 + 1 / 3, currentPercent: 54 });
+  expect(r.reasons).toEqual(["Test fell 29.3%"]);
+  expect(r.hits[0].detail).toContain("76.3% to 54.0%");
 });
