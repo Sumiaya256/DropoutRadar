@@ -96,7 +96,7 @@ export async function loadClassRows(classId: string): Promise<ClassRows> {
     fetchAll<WeeklyRow>((a, b) =>
       supabase
         .from("weekly_record")
-        .select("id, student_id, week_start, unexplained_absences, excused_absences, absent_days, fee_months_due, entered_by, source, import_id, entered_at")
+        .select("id, student_id, week_start, unexplained_absences, excused_absences, absent_days, fee_months_due, days_entered, entered_by, source, import_id, entered_at")
         .in("student_id", ids)
         .order("id")
         .range(a, b),

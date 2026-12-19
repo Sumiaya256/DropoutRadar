@@ -21,6 +21,7 @@ export type WeeklyRow = {
   excused_absences: number;
   absent_days: string | null; // "Mo,Tu" = unexplained days; "We-E" = an excused day
   fee_months_due: number;
+  days_entered?: string | null; // "Su,Mo,Tu-H" = Su, Mo entered, Tu no school; null = all 5 entered (older rows)
   entered_by?: string;
   source?: Source;
   import_id?: string | null;
@@ -45,7 +46,7 @@ export type ResultRow = {
   id?: string;
   assessment_id: string;
   student_id: string;
-  status: "submitted" | "not_submitted";
+  status: "submitted" | "not_submitted" | "absent"; // NS = homework not handed in; AB = absent that day
   marks: number | null;
   entered_by?: string;
   source?: Source;

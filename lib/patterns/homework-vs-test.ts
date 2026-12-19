@@ -3,6 +3,7 @@
 // They are notes for the teacher: no risk points, and never an accusation.
 //   A: homework high but tests low  (homework average 75%+, tests 50% or lower, gap 30+ points)
 //   B: tests high but homework missing (tests 70%+, fewer than 75% of homework handed in)
+// AB (absent that day) is left out of both: a sick day is not missing homework.
 
 import { addDays } from "../dates";
 import type { ClassRows, ResultRow } from "../rows";
@@ -35,6 +36,7 @@ export function homeworkVsTest(
     if (a.given_on > lastDay) continue;
     const r = mine.get(a.id);
     if (!r) continue; // no result typed yet: not counted either way
+    if (r.status === "absent") continue; // AB: absent that day, not counted either way
     const pct = r.status === "submitted" && r.marks !== null ? (Number(r.marks) / Number(a.total_marks)) * 100 : null;
     if (a.kind === "homework") {
       given += 1;

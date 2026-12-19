@@ -4,7 +4,8 @@
 //   fees = this week's record (or the latest one before it)
 //   test % = marks ÷ total marks; overall = average over subjects of each subject's latest test;
 //   previous = the same for each subject's test before that; failed = latest test below 33%
-//   a test marked "not submitted" (absent on test day) is left out, never counted as 0
+//   a test marked AB (absent on test day; older rows: "not submitted") is left out, never counted as 0:
+//   the attendance rule already counts that day
 
 import { addDays } from "../dates";
 import type { AssessmentRow, ClassRows, ResultRow, StudentRow, WeeklyRow } from "../rows";

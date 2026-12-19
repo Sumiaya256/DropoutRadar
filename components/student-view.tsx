@@ -18,6 +18,7 @@ import { homeworkVsTest } from "@/lib/patterns/homework-vs-test";
 import { oneDecimal, scoreStudent } from "@/lib/risk/rules";
 import { addDays, shortDate, stamp, weekLabel } from "@/lib/dates";
 import { classLabel } from "@/lib/roles";
+import { readEntered } from "@/lib/entry";
 import type { ClassRows, StudentRow, Source } from "@/lib/rows";
 import type { RuleId } from "@/lib/types";
 
@@ -150,7 +151,8 @@ function Details({
       .sort((a, b) => a.given_on.localeCompare(b.given_on))
       .map((a) => ({ a, r: res.get(a.id) }))
       .filter((x) => x.r);
-    const hw = as.filter((a) => a.kind === "homework").map((a) => res.get(a.id)).filter((r) => r);
+    // AB (absent that day) is not counted as given: a sick day is not missing homework
+    const hw = as.filter((a) => a.kind === "homework").map((a) => res.get(a.id)).filter((r) => r && r.status !== "absent");
     const handed = hw.filter((r) => r!.status === "submitted").length;
     const hwPcts = as
       .filter((a) => a.kind === "homework")
@@ -267,7 +269,12 @@ function Details({
                   const r = mine.find((x) => x.week_start === w);
                   return (
                     <tr key={w} className="border-b border-line-soft last:border-b-0">
-                      <td className="px-4 py-2">{weekLabel(w)}</td>
+                      <td className="px-4 py-2">
+                        {weekLabel(w)}
+                        {r && readEntered(r).entered.size < 5 && (
+                          <span className="block text-xs text-amber">{readEntered(r).entered.size} of 5 days entered</span>
+                        )}
+                      </td>
                       <td className="tabular px-2 py-2">
                         {r ? r.unexplained_absences : "–"}
                         {r?.absent_days && <span className="ml-1 text-xs text-muted">({r.absent_days.replaceAll("-E", " excused")})</span>}
@@ -320,7 +327,7 @@ function Details({
                         const p = percentOf(r!, a);
                         return (
                           <span key={a.id} className={`mr-2 inline-block whitespace-nowrap ${p !== null && p < 33 ? "font-medium text-red" : ""}`}>
-                            {a.title} {p === null ? "absent" : `${oneDecimal(p)}%`}
+                            {a.title} {p === null ? "AB" : `${oneDecimal(p)}%`}
                           </span>
                         );
                       })}
