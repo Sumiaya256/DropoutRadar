@@ -6,6 +6,9 @@ import { Suspense } from "react";
 import { StudentView } from "@/components/student-view";
 import { Loading } from "@/components/ui";
 
+// This page loads its data in the browser after login, like the other pages
+export const instant = false;
+
 export default function StudentPage() {
   return (
     <Suspense fallback={<Loading />}>
