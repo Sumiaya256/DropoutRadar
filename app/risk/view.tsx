@@ -11,7 +11,8 @@ import { useClassChoice, useClassRows } from "@/components/use-class";
 import { ButtonLink, Chevron, Footnote, LevelPill, LoadState, Notice, PageHeader, Select, Strip, StripBox, Tag } from "@/components/ui";
 import { latestWeek, scoreClass, weeksWithRecords, type StudentResult } from "@/lib/risk/from-records";
 import { saveRiskAssessments } from "@/lib/db";
-import { weekLabel } from "@/lib/dates";
+import { todayInDhaka, weekLabel } from "@/lib/dates";
+import { DAY_NAME, classDays } from "@/lib/entry";
 import type { Level } from "@/lib/types";
 
 const HEADINGS: Record<Level, string> = {
@@ -30,6 +31,8 @@ export function RiskPage() {
   const weeks = useMemo(() => (rows ? weeksWithRecords(rows.weekly) : []), [rows]);
   const asOf = weeks.includes(pickedWeek) ? pickedWeek : (rows ? latestWeek(rows.weekly) : null);
   const scored = useMemo(() => (rows && asOf ? scoreClass(rows, asOf) : []), [rows, asOf]);
+  // School days of this week (up to today) that nobody has entered yet
+  const missing = rows && asOf ? classDays(rows.weekly.filter((w) => w.week_start === asOf), asOf, todayInDhaka()).missing : [];
 
   // Keep risk_assessment in step with what the screen shows (follow-ups attach to those rows).
   useEffect(() => {
@@ -88,6 +91,15 @@ export function RiskPage() {
 
       <LoadState error={error} loading={loading}>
         {saveProblem && <Notice tone="warning">The list is correct, but saving it for follow-ups failed: {saveProblem}</Notice>}
+        {missing.length > 0 && (
+          <Notice tone="warning">
+            Attendance not entered yet for {missing.map((d) => DAY_NAME[d]).join(", ")}. Those days count as neither present nor absent, so
+            this week&apos;s colours may change.{" "}
+            <Link href="/entry" className="font-medium underline">
+              Enter attendance
+            </Link>
+          </Notice>
+        )}
 
         {!asOf ? (
           <Notice>

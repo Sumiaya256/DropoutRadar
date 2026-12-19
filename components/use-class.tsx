@@ -11,7 +11,8 @@ import type { ClassRows } from "@/lib/rows";
 
 const KEY = "dropoutradar.class";
 
-export function useClassChoice(filter: (c: ClassInfo) => boolean = () => true) {
+// canLeave: asked before switching class (returns false to stay, e.g. unsaved marks)
+export function useClassChoice(filter: (c: ClassInfo) => boolean = () => true, canLeave: () => boolean = () => true) {
   const { classes } = useSession();
   const allowed = classes.filter(filter);
   const [chosen, setChosen] = useState<string>("");
@@ -26,6 +27,7 @@ export function useClassChoice(filter: (c: ClassInfo) => boolean = () => true) {
   const current = allowed.find((c) => c.id === classId) ?? null;
 
   function choose(id: string) {
+    if (id !== classId && !canLeave()) return;
     setChosen(id);
     localStorage.setItem(KEY, id);
   }
