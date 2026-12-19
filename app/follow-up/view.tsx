@@ -4,6 +4,7 @@
 // Acting on the flags: for each Red or Amber student this week, 4 steps
 // (message sent → guardian called back → home visit → attendance check), each "to do" or "done".
 // The numbers on top show whether alerts are acted on within 7 days.
+// A plan stays on this page until every step is done, even after newer weeks are saved.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -13,20 +14,9 @@ import { useClassChoice, useClassRows } from "@/components/use-class";
 import { Button, Card, Dot, Footnote, LoadState, Notice, PageHeader, PlainStrip, StripBox, inputClass } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { loadRiskRows, saveRiskAssessments } from "@/lib/db";
-import { latestWeek, scoreClass } from "@/lib/risk/from-records";
+import { latestWeek, scoreClass, type StudentResult } from "@/lib/risk/from-records";
+import { latestPlans, studentsToShow, type FollowUp, type Step } from "@/lib/follow-up";
 import { addDays, shortDate, todayInDhaka, weekLabel } from "@/lib/dates";
-
-type Step = "message_sent" | "guardian_called_back" | "home_visit" | "attendance_check";
-type FollowUp = {
-  id: string;
-  assessment_id: string;
-  step: Step;
-  status: "to_do" | "done";
-  due_date: string;
-  done_at: string | null;
-  note: string | null;
-  created_at: string;
-};
 
 const STEPS: { step: Step; label: string; dueAfter: number }[] = [
   { step: "message_sent", label: "Message to guardian sent", dueAfter: 0 },
@@ -46,21 +36,31 @@ export function FollowUpPage() {
   const today = todayInDhaka();
 
   const asOf = rows ? latestWeek(rows.weekly) : null;
-  const flagged = useMemo(() => (rows && asOf ? scoreClass(rows, asOf).filter((s) => s.risk.level !== "green") : []), [rows, asOf]);
+  const scored = useMemo(() => (rows && asOf ? scoreClass(rows, asOf) : []), [rows, asOf]);
 
   const loadFollowUps = useCallback(async () => {
     if (!rows || !asOf) return;
-    // Make sure this week's colours are saved, then read their ids and the follow-ups attached
+    // Make sure this week's colours are saved (new plans attach to them), then read every plan
+    // for this class from any week: a plan stays until all its steps are done.
     await saveRiskAssessments(rows, asOf);
-    const risks = await loadRiskRows(rows.students.map((s) => s.id), asOf);
-    const ids = new Map(risks.map((r) => [r.student_id, r.id]));
-    const { data, error: e } = await supabase
-      .from("follow_up")
-      .select("id, assessment_id, step, status, due_date, done_at, note, created_at")
-      .in("assessment_id", risks.map((r) => r.id));
-    if (e) throw new Error(e.message);
-    setRiskIds(ids);
-    setFollowUps((data ?? []) as FollowUp[]);
+    const ids = rows.students.map((s) => s.id);
+    const [risks, res] = await Promise.all([
+      loadRiskRows(ids, asOf),
+      supabase
+        .from("follow_up")
+        .select("id, assessment_id, step, status, due_date, done_at, note, created_at, risk_assessment!inner(student_id, week_start)")
+        .in("risk_assessment.student_id", ids),
+    ]);
+    if (res.error) throw new Error(res.error.message);
+    type Raw = Omit<FollowUp, "student_id" | "week_start"> & { risk_assessment: { student_id: string; week_start: string } };
+    setRiskIds(new Map(risks.map((r) => [r.student_id, r.id])));
+    setFollowUps(
+      ((res.data ?? []) as unknown as Raw[]).map(({ risk_assessment, ...f }) => ({
+        ...f,
+        student_id: risk_assessment.student_id,
+        week_start: risk_assessment.week_start,
+      })),
+    );
     setReady(true);
   }, [rows, asOf]);
 
@@ -106,10 +106,67 @@ export function FollowUpPage() {
     );
   }
 
-  const planned = new Set(followUps.map((f) => f.assessment_id));
+  const plans = latestPlans(followUps);
+  const flagged = scored.filter((s) => s.risk.level !== "green");
+  const show = studentsToShow(
+    flagged.map((s) => s.student.id),
+    plans,
+  );
+  const stillOpen = scored.filter((s) => show.stillOpen.includes(s.student.id));
   const done = followUps.filter((f) => f.status === "done");
   const doneIn7 = done.filter((f) => f.done_at && f.done_at.slice(0, 10) <= addDays(f.created_at.slice(0, 10), 7));
   const overdue = followUps.filter((f) => f.status === "to_do" && f.due_date < today);
+
+  const card = (s: StudentResult) => {
+    const p = plans.get(s.student.id);
+    const flaggedNow = s.risk.level !== "green";
+    // A finished plan from an earlier week, and the student is flagged again: offer a new plan
+    const offerNew = flaggedNow && (!p || (!p.open && p.weekStart !== asOf));
+    return (
+      <section key={s.student.id}>
+        <PlainStrip
+          right={
+            <span className="inline-flex items-center gap-1.5">
+              <Dot level={s.risk.level} /> {s.risk.level === "red" ? "Red" : s.risk.level === "amber" ? "Amber" : "Green"} now
+            </span>
+          }
+        >
+          {s.student.name} · Roll {s.student.roll}
+        </PlainStrip>
+        <StripBox className="px-4 py-3">
+          <p className="mb-2 text-sm text-muted">
+            {s.risk.reasons.length ? s.risk.reasons.join(" · ") : "No warning signs this week"} ·{" "}
+            <Link href={`/students/${s.student.id}`} className="text-brand">
+              open student
+            </Link>
+            {s.student.guardian_name && ` · Guardian ${s.student.guardian_name}`}
+          </p>
+          {p && (
+            <>
+              {p.weekStart !== asOf && (
+                <p className="mb-2 text-xs text-muted">
+                  Planned when flagged in the week of {weekLabel(p.weekStart)}
+                  {p.open ? "" : " · all steps done"}
+                </p>
+              )}
+              {(p.open || p.weekStart === asOf) && (
+                <ol className="relative ml-2 border-l border-line pl-5">
+                  {STEPS.map(({ step, label }) => (
+                    <StepRow key={step} label={label} f={p.steps.find((f) => f.step === step)} today={today} onDone={markDone} onUndo={undo} />
+                  ))}
+                </ol>
+              )}
+            </>
+          )}
+          {offerNew && (
+            <Button variant="secondary" onClick={() => plan(s.student.id)} className={p ? "mt-2" : ""}>
+              {p ? "Plan a new follow-up" : "Plan follow-up"}
+            </Button>
+          )}
+        </StripBox>
+      </section>
+    );
+  };
 
   return (
     <>
@@ -125,50 +182,21 @@ export function FollowUpPage() {
           <>
             <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
               <Kpi n={flagged.length} label="flagged students (Red or Amber)" />
-              <Kpi n={flagged.filter((s) => planned.has(riskIds.get(s.student.id) ?? "")).length} label="with a follow-up plan" />
+              <Kpi n={flagged.filter((s) => plans.get(s.student.id)?.open || plans.get(s.student.id)?.weekStart === asOf).length} label="with a follow-up plan" />
               <Kpi n={doneIn7.length} label="steps done within 7 days" />
               <Kpi n={overdue.length} label="steps overdue" tone={overdue.length ? "red" : undefined} />
             </div>
 
-            {flagged.map((s) => {
-              const rid = riskIds.get(s.student.id);
-              const mine = STEPS.map((st) => ({ ...st, f: followUps.find((f) => f.assessment_id === rid && f.step === st.step) }));
-              const hasPlan = mine.some((m) => m.f);
-              return (
-                <section key={s.student.id}>
-                  <PlainStrip
-                    right={
-                      <span className="inline-flex items-center gap-1.5">
-                        <Dot level={s.risk.level} /> {s.risk.level === "red" ? "Red" : "Amber"}
-                      </span>
-                    }
-                  >
-                    {s.student.name} · Roll {s.student.roll}
-                  </PlainStrip>
-                  <StripBox className="px-4 py-3">
-                    <p className="mb-2 text-sm text-muted">
-                      {s.risk.reasons.join(" · ")} ·{" "}
-                      <Link href={`/students/${s.student.id}`} className="text-brand">
-                        open student
-                      </Link>
-                      {s.student.guardian_name && ` · Guardian ${s.student.guardian_name}`}
-                    </p>
-                    {!hasPlan ? (
-                      <Button variant="secondary" onClick={() => plan(s.student.id)}>
-                        Plan follow-up
-                      </Button>
-                    ) : (
-                      <ol className="relative ml-2 border-l border-line pl-5">
-                        {mine.map(({ step, label, f }) => (
-                          <StepRow key={step} label={label} f={f} today={today} onDone={markDone} onUndo={undo} />
-                        ))}
-                      </ol>
-                    )}
-                  </StripBox>
-                </section>
-              );
-            })}
+            {flagged.map(card)}
             {flagged.length === 0 && <Notice tone="success">Nobody is Red or Amber this week.</Notice>}
+
+            {stillOpen.length > 0 && (
+              <>
+                <h2 className="mt-6 mb-2 font-serif text-lg">Still open from earlier weeks</h2>
+                <p className="mb-3 text-sm text-muted">Not flagged this week, but their plan has steps left. Finish them or mark what happened.</p>
+                {stillOpen.map(card)}
+              </>
+            )}
             {me.role === "head" && <ByClass />}
             <Footnote>Steps are planned with due dates: message today, call back in 3 days, home visit in 7, attendance check in 4 weeks.</Footnote>
           </>
