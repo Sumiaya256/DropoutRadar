@@ -2,13 +2,13 @@
 
 **Find the students who need support before they leave school.**
 
-Aethermind 2026 · Round 1 · Category 2.6: Edtech · **SDG Target 4.1**
+Aethermind 2026 · Category 2.6: Edtech · **SDG Target 4.1**
 
-DropoutRadar is an early-warning concept for schools in Bangladesh. Class teachers enter attendance, marks and fee information once a week. A rule-based system identifies students as **Red, Amber or Green** and shows the reasons behind each flag. AI is planned to explain those reasons in simple Bangla and help prepare parent voice messages or SMS. Teachers follow up with students and parents, while the head teacher monitors the progress.
+DropoutRadar is an early-warning app for schools in Bangladesh. Teachers enter attendance, marks and fee information. Our own rules mark students as **Red, Amber or Green** and show the reasons behind each flag. AI then does two jobs: it suggests what could explain the records, and it reads the teacher's follow-up notes. Our code checks every AI answer, and the teacher decides.
 
-> **Build phase (11 to 20 December 2026):** This repository now holds the working app: logins and roles, weekly entry, Excel import, the risk list, follow-ups, a dashboard, a short class briefing, the AI explanation, and a Bangla SMS that the teacher edits and approves. Sending the SMS and voice messages are planned, not built yet.
+> **Built from 11 to 20 December 2026:** logins and roles, daily and weekly entry, Excel import, the risk list, follow-ups, a dashboard, a short class briefing, the AI explanation, the AI note reader, and a Bangla SMS that the teacher edits and approves. Sending the SMS and voice messages are planned, not built yet.
 
-## Round 1 submission links
+## Project links
 
 | Item | Link |
 |---|---|
@@ -17,7 +17,7 @@ DropoutRadar is an early-warning concept for schools in Bangladesh. Class teache
 | GitHub repository | [Sumiaya256/DropoutRadar](https://github.com/Sumiaya256/DropoutRadar) |
 | Interactive prototype | [Open the interactive Figma prototype](https://www.figma.com/proto/Kez2nqSQEggPGYl99qQKxB/DropoutRadar-%E2%80%93-Interactive-Prototype?node-id=2-31&p=f&t=t9hlFCJZxmGaK734-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&starting-point-node-id=2%3A31) |
 
-**Before submission:** Add the YouTube video pitch link and confirm that the Drive and Figma links are accessible to anyone with the link.
+The lean canvas, video and Figma prototype are from Round 1 (5 December 2026), before the app was built.
 
 ## The problem
 
@@ -34,17 +34,17 @@ DropoutRadar is an early-warning concept for schools in Bangladesh. Class teache
 | 2. Clean | Match student records, handle missing entries and calculate weekly totals | System | Software |
 | 3. Score | Assign Red, Amber or Green risk levels and show the reasons | System | Our rule-based logic, not AI |
 | 4. Explain and communicate | Suggest 2 or 3 possible reasons and one action, in English and Bangla. Prepare a Bangla SMS for the guardian, which the teacher edits and approves (demo: not sent). Voice message (planned) | System | AI writes its own reasons from the student's records; our code checks every answer. The SMS starts from our ready-made texts, not from AI |
-| 5. Act and track | Teachers contact or visit families; the head teacher monitors follow-up actions | School staff | Follow-up tracking |
+| 5. Act and track | Teachers contact or visit families and write a short note; the head teacher monitors follow-up actions | School staff and system | Follow-up tracking. AI sorts the note, our code checks it, and the teacher confirms |
 
 Follow-up outcomes can be reviewed each term to evaluate and adjust the initial risk thresholds.
 
 ### Initial risk-scoring rules
 
-The following are proposed starting rules for the prototype and pilot. Each triggered rule adds one point.
+The following are our starting rules for the app and the pilot. Each triggered rule adds one point.
 
 | Risk indicator | Points |
 |---|---:|
-| Absent on 3 or more of the last 10 school days | 1 |
+| Absent without explanation on 3 or more of the last 10 school days | 1 |
 | Marks have fallen by 15% or more, or the student has failed 2 or more subjects | 1 |
 | Fees are 2 or more months overdue | 1 |
 | Repeating the grade (updated once a year) | 1 |
@@ -64,18 +64,18 @@ Teachers can see the reasons behind each risk level, rather than only seeing a c
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/nextdotjs/000000/ffffff" width="48" height="48" alt=""><br><b>Next.js</b><br>Runs our screens and backend in one app.</td>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/typescript" width="48" height="48" alt=""><br><b>TypeScript</b><br>The language we write the app in.</td>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/tailwindcss" width="48" height="48" alt=""><br><b>Tailwind CSS</b><br>Styles the screens.</td>
-    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/supabase" width="48" height="48" alt=""><br><b>Supabase</b><br>Stores data, logins and audio files.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/supabase" width="48" height="48" alt=""><br><b>Supabase</b><br>Stores data and logins.</td>
   </tr>
   <tr>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/vercel/000000/ffffff" width="48" height="48" alt=""><br><b>Vercel</b><br>Puts the app online.</td>
-    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/openrouter" width="48" height="48" alt=""><br><b>OpenRouter</b><br>Free AI models that suggest reasons to the teacher.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/openrouter" width="48" height="48" alt=""><br><b>OpenRouter</b><br>Free AI models that suggest reasons and read follow-up notes.</td>
     <td align="center" width="25%"><img src="https://sheetjs.com/sketch128.png" width="48" height="48" alt=""><br><b>SheetJS</b><br>Reads uploaded Excel files.</td>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/github/181717/ffffff" width="48" height="48" alt=""><br><b>GitHub</b><br>Keeps our code and its history.</td>
   </tr>
 </table>
 
 
-## Prototype screens
+## Round 1 prototype screens
 
 The interactive Figma prototype demonstrates one school week using fictional sample student data (Rima, Class 8).
 
@@ -136,6 +136,15 @@ Round 1 was a static mockup with no backend or AI, as the Aethermind 2026 rules 
 3. **Our code checks the answer:** every reason must point to real facts of that student and say "may", any number must be in those facts, it must not say the opposite of what stands out, and blaming words, predictions and sensitive guesses are refused. The facts and numbers on the screen are written by our code, not by the AI. A reason that fails is dropped. If the AI is busy or fewer than 2 good reasons are left after a second try, a ready-made text from our own list is shown instead, and the label says so.
 4. **The teacher decides.** The AI never sets the Red, Amber or Green colour, and its reasons are never sent to guardians.
 
+### How the AI note reader works
+
+After a call or visit, the teacher writes a short note in Bangla, English or a mix. Fixed rules cannot read free text well, so this job needs AI.
+
+1. **The AI picks one reason** from our list (cannot pay now, illness, work or help at home, trouble with lessons, may leave school, unclear) and copies the words of the note that show it, and any day the family promised.
+2. **Our code checks the answer:** the reason must be on the list, and the copied words must really be in the note. Our code, not the AI, turns "১০ তারিখের পর" into a date.
+3. **The teacher confirms or corrects it.** Only then is it saved, together with what the AI picked, so a pilot can measure how often teachers agree with the AI.
+4. If the AI is busy, the teacher chooses the reason without it. The next step on the screen is our own ready-made text.
+
 ### How the guardian message works
 
 1. **Our code picks a ready-made Bangla text** that fits the student's warning signs. Each of the 16 texts fits one SMS (70 characters). No AI is used.
@@ -146,20 +155,20 @@ The class briefing above the risk list is also written by our code, without AI.
 
 ### Privacy
 
-The AI gets no name, roll number or phone number. Free AI models may keep what is sent to them, so only invented demo data is used.
+For the AI explanation, the AI gets no name, roll number or phone number. From a follow-up note, our code takes out phone numbers and the names saved in the app, spelled the same way. It cannot find a name typed in Bangla or spelled differently, so the note box asks teachers not to write names. Free AI models may keep what is sent to them, so only invented demo data is used.
 
 All names, phone numbers and figures shown in the prototype and the app are **fictional sample data**. They do not represent real students or school records.
 
 ## AI tools and other tools used
 
-The Aethermind playbook requires teams to disclose the AI tools and external APIs used.
+The Aethermind rulebook (7.2) requires teams to disclose the AI tools and external APIs used.
 
 | Tool | Type | Purpose |
 |---|---|---|
 | Claude (Anthropic) | AI assistant | Assisted with the lean canvas, sample data, video-script drafting and Figma prototype screen development |
 | ChatGPT (OpenAI) | AI assistant | Assisted with project planning, prototype-building guidance and README review and revision |
 | Claude Code (Anthropic) | AI coding assistant | Wrote and tested much of the app code with the team in the build phase, and helped invent the demo school data |
-| OpenRouter (free models: Gemma or Nemotron, or another free model when those are busy) | External AI API | Suggests reasons and one action on the student page, in English and Bangla |
+| OpenRouter (free models: Gemma or Nemotron, or another free model when those are busy) | External AI API | Suggests reasons and one action on the student page, in English and Bangla; sorts follow-up notes |
 | Supabase | External service | Database, logins and access rules |
 | SheetJS, Tabler Icons, Next.js, React, Tailwind CSS, Vitest | Open-source tools | Excel files, icons, the app itself and its tests |
 | Figma | Design and prototyping tool | Creating the interactive prototype |
