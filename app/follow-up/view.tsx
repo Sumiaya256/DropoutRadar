@@ -5,12 +5,14 @@
 // (message sent → guardian called back → home visit → attendance check), each "to do" or "done".
 // The numbers on top show whether alerts are acted on within 7 days.
 // A plan stays on this page until every step is done, even after newer weeks are saved.
+// Under a finished step with a note, the note reader sorts what the family said (components/note-reader.tsx).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { IconCircle, IconCircleCheck } from "@tabler/icons-react";
 import { useSession } from "@/components/app-shell";
 import { useClassChoice, useClassRows } from "@/components/use-class";
+import { NoteReader } from "@/components/note-reader";
 import { Button, Card, Dot, LoadState, Notice, PageHeader, PlainStrip, StripBox, inputClass } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { loadRiskRows, saveRiskAssessments } from "@/lib/db";
@@ -33,6 +35,8 @@ export function FollowUpPage() {
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [approvals, setApprovals] = useState<ApprovedMessage[]>([]);
   const [approvalProblem, setApprovalProblem] = useState("");
+  const [readings, setReadings] = useState<Map<string, unknown>>(new Map()); // follow-up id → confirmed note reading
+  const [readingProblem, setReadingProblem] = useState("");
   const [problem, setProblem] = useState("");
   const [ready, setReady] = useState(false);
   const today = todayInDhaka();
@@ -47,18 +51,22 @@ export function FollowUpPage() {
     // (only from rows just read from Supabase, never from remembered ones)
     if (fresh) await saveRiskAssessments(rows, asOf);
     const ids = rows.students.map((s) => s.id);
-    const [risks, res, approved] = await Promise.all([
+    const [risks, res, approved, read] = await Promise.all([
       loadRiskRows(ids, asOf),
       supabase
         .from("follow_up")
         .select("id, assessment_id, step, status, due_date, done_at, note, created_at, risk_assessment!inner(student_id, week_start)")
         .in("risk_assessment.student_id", ids),
       supabase.from("guardian_message_approval").select("student_id, approved_at").in("student_id", ids),
+      supabase.from("follow_up").select("id, note_reading, risk_assessment!inner(student_id)").in("risk_assessment.student_id", ids).not("note_reading", "is", null),
     ]);
     if (res.error) throw new Error(res.error.message);
     // Only a hint on the first step: if it cannot be read, the follow-ups still work
     setApprovals((approved.data ?? []) as ApprovedMessage[]);
     setApprovalProblem(approved.error?.message ?? "");
+    // Asked apart from the steps: without migration 007 only the note reader stops working
+    setReadings(new Map((read.data ?? []).map((x) => [x.id as string, x.note_reading])));
+    setReadingProblem(read.error?.message ?? "");
     type Raw = Omit<FollowUp, "student_id" | "week_start"> & { risk_assessment: { student_id: string; week_start: string } };
     setRiskIds(new Map(risks.map((r) => [r.student_id, r.id])));
     setFollowUps(
@@ -163,7 +171,7 @@ export function FollowUpPage() {
               {showSteps && (
                 <ol className="relative ml-2 border-l border-line pl-5">
                   {STEPS.map(({ step, label }) => (
-                    <StepRow key={step} label={label} f={p.steps.find((f) => f.step === step)} today={today} hint={step === "message_sent" ? smsNote : ""} onDone={markDone} onUndo={undo} />
+                    <StepRow key={step} label={label} f={p.steps.find((f) => f.step === step)} today={today} hint={step === "message_sent" ? smsNote : ""} readings={readingProblem ? null : readings} onSaved={loadFollowUps} onDone={markDone} onUndo={undo} />
                   ))}
                 </ol>
               )}
@@ -200,6 +208,7 @@ export function FollowUpPage() {
             </div>
 
             {approvalProblem && <Notice tone="warning">Could not read the approved guardian messages: {approvalProblem}</Notice>}
+            {readingProblem && <Notice tone="warning">The note reader is off: {readingProblem}</Notice>}
             {flagged.map(card)}
             {flagged.length === 0 && <Notice tone="success">Nobody is Red or Amber this week.</Notice>}
 
@@ -232,6 +241,8 @@ function StepRow({
   f,
   today,
   hint,
+  readings,
+  onSaved,
   onDone,
   onUndo,
 }: {
@@ -239,6 +250,8 @@ function StepRow({
   f: FollowUp | undefined;
   today: string;
   hint?: string;
+  readings: Map<string, unknown> | null; // null = the note reader is off
+  onSaved: () => Promise<void>;
   onDone: (f: FollowUp, note: string) => void;
   onUndo: (f: FollowUp) => void;
 }) {
@@ -258,14 +271,15 @@ function StepRow({
       </div>
       {hint && <p className="text-xs text-green">{hint}</p>}
       {f?.note && <p className="text-xs text-muted">Note: {f.note}</p>}
+      {f?.note && isDone && readings && <NoteReader key={f.note} followUpId={f.id} note={f.note} saved={readings.get(f.id)} onSaved={onSaved} />}
       {f && !isDone && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Note (optional)"
+            placeholder="What the family said (no names)"
             maxLength={200}
-            className={`${inputClass} py-1 text-sm`}
+            className={`${inputClass} w-full max-w-sm py-1 text-sm`}
           />
           <Button variant="success" onClick={() => onDone(f, note)} className="py-1">
             Mark done
