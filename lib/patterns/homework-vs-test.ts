@@ -1,8 +1,11 @@
 // lib/patterns/homework-vs-test.ts
 // Our code spots two gaps between homework and tests, with exact numbers.
 // They are notes for the teacher: no risk points, and never an accusation.
-//   A: homework high but tests low  (homework average 75%+, tests 50% or lower, gap 30+ points)
-//   B: tests high but homework missing (tests 70%+, fewer than 75% of homework handed in)
+// Limits from the Lean Canvas (v2.2, Table 4):
+//   A: homework high, tests low: homework average 80%+ and latest tests 60% or less,
+//      or latest tests 25+ points below homework
+//   B: tests high, homework missing: tests average 70%+ and fewer than half of homework handed in
+// "Latest tests" = the average of each subject's latest test, the same number our marks rule uses.
 // AB (absent that day) is left out of both: a sick day is not missing homework.
 
 import { addDays } from "../dates";
@@ -13,7 +16,7 @@ export type Gap = {
   kind: "homework_high_tests_low" | "tests_high_homework_missing";
   text: string;
   homeworkAverage: number | null;
-  testAverage: number | null;
+  testAverage: number | null; // A: latest tests · B: all tests
   handedIn: number;
   given: number;
 };
@@ -31,6 +34,7 @@ export function homeworkVsTest(
 
   const hwPct: number[] = [];
   const testPct: number[] = [];
+  const latestBySubject = new Map<string, { on: string; title: string; pct: number }>();
   let given = 0;
   for (const a of rows.assessments) {
     if (a.given_on > lastDay) continue;
@@ -43,29 +47,34 @@ export function homeworkVsTest(
       if (pct !== null) hwPct.push(pct);
     } else if (pct !== null) {
       testPct.push(pct);
+      const best = latestBySubject.get(a.subject_id);
+      const newer =
+        !best || a.given_on > best.on || (a.given_on === best.on && a.title.localeCompare(best.title, "en", { numeric: true }) > 0);
+      if (newer) latestBySubject.set(a.subject_id, { on: a.given_on, title: a.title, pct });
     }
   }
 
   const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
   const hw = avg(hwPct);
   const test = avg(testPct);
+  const latest = avg([...latestBySubject.values()].map((x) => x.pct));
   const handedIn = hwPct.length;
   const gaps: Gap[] = [];
 
-  if (hw !== null && test !== null && hw >= 75 && test <= 50 && hw - test >= 30) {
+  if (hw !== null && latest !== null && ((hw >= 80 && latest <= 60) || hw - latest >= 25)) {
     gaps.push({
       kind: "homework_high_tests_low",
-      text: `Homework average ${oneDecimal(hw)}% but tests average ${oneDecimal(test)}%: a gap of ${oneDecimal(hw - test)} points`,
+      text: `Homework average so far ${oneDecimal(hw)}%, but the newest test in each subject averages ${oneDecimal(latest)}%: ${oneDecimal(hw - latest)} points lower`,
       homeworkAverage: hw,
-      testAverage: test,
+      testAverage: latest,
       handedIn,
       given,
     });
   }
-  if (test !== null && given > 0 && test >= 70 && handedIn * 100 < 75 * given) {
+  if (test !== null && given > 0 && test >= 70 && handedIn * 2 < given) {
     gaps.push({
       kind: "tests_high_homework_missing",
-      text: `Tests average ${oneDecimal(test)}% but only ${handedIn} of ${given} homework handed in (${oneDecimal((handedIn / given) * 100)}%)`,
+      text: `All tests so far average ${oneDecimal(test)}%, but only ${handedIn} of ${given} homework handed in (${oneDecimal((handedIn / given) * 100)}%)`,
       homeworkAverage: hw,
       testAverage: test,
       handedIn,

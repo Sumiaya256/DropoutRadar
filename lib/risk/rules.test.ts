@@ -67,6 +67,6 @@ test("with no test yet, the drop rule is skipped", () => {
 
 test("labels are short and use one decimal", () => {
   const r = check({ previousPercent: 76 + 1 / 3, currentPercent: 54 });
-  expect(r.reasons).toEqual(["Test fell 29.3%"]);
-  expect(r.hits[0].detail).toContain("76.3% to 54.0%");
+  expect(r.reasons).toEqual(["Tests fell: 76.3% → 54.0%"]);
+  expect(r.hits[0].detail).toBe("Newest test in each subject, average: 54.0%. The tests before: 76.3%. That is 22.3 points lower: a drop of 29.3% of the earlier average (rule: 15% or more of it)");
 });

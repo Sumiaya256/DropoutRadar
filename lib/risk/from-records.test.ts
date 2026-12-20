@@ -28,7 +28,7 @@ describe("the seeded Class 8-A, latest week", () => {
     const j = byRoll(7);
     expect(j.facts.previousPercent).toBeCloseTo(76.3333, 3);
     expect(j.facts.currentPercent).toBeCloseTo(54, 6);
-    expect(j.risk.reasons).toEqual(["Test fell 29.3%", "Repeating the class"]);
+    expect(j.risk.reasons).toEqual(["Tests fell: 76.3% → 54.0%", "Repeating the class"]);
   });
 
   test("Mehedi (14): absent 3 of 10, fees 3 months", () => {
@@ -36,7 +36,7 @@ describe("the seeded Class 8-A, latest week", () => {
   });
 
   test("the five Amber reasons", () => {
-    expect(byRoll(10).risk.reasons).toEqual(["Test fell 17.0%"]);
+    expect(byRoll(10).risk.reasons).toEqual(["Tests fell: 70.7% → 58.7%"]);
     expect(byRoll(12).risk.reasons).toEqual(["Fees 2 months late"]);
     expect(byRoll(13).risk.reasons).toEqual(["Fees 2 months late"]);
     expect(byRoll(18).risk.reasons).toEqual(["Failed 2 subjects"]);

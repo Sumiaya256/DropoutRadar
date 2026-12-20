@@ -41,7 +41,8 @@ export function attendanceGrid(rows: ClassRows, last = 6) {
   };
 }
 
-// 4. Each student's homework average and test average (submitted work only)
+// 4. Each student's homework average, and the average of each subject's latest test
+//    (the same test number as the marks rule and the "homework high, tests low" note)
 export function homeworkVsTestPoints(rows: ClassRows, asOf: string, subjectIds?: string[]) {
   const lastDay = addDays(asOf, 6);
   const index = indexResults(rows.results);
@@ -49,13 +50,14 @@ export function homeworkVsTestPoints(rows: ClassRows, asOf: string, subjectIds?:
     const mine = index.get(s.id);
     if (!mine) return [];
     const hw: number[] = [];
-    const test: number[] = [];
+    const test = subjectTests(rows, s.id, asOf, index).flatMap((t) =>
+      t.latest && (!subjectIds || subjectIds.includes(t.subjectId)) ? [t.latest.percent] : [],
+    );
     for (const a of rows.assessments) {
-      if (a.given_on > lastDay || (subjectIds && !subjectIds.includes(a.subject_id))) continue;
+      if (a.kind !== "homework" || a.given_on > lastDay || (subjectIds && !subjectIds.includes(a.subject_id))) continue;
       const r = mine.get(a.id);
       const p = r ? percentOf(r, a) : null;
-      if (p === null) continue;
-      (a.kind === "homework" ? hw : test).push(p);
+      if (p !== null) hw.push(p);
     }
     if (!hw.length || !test.length) return [];
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;

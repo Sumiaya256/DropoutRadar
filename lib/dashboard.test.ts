@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { seedClass } from "./test/seed-fixture";
+import { homeworkVsTest } from "./patterns/homework-vs-test";
 import { homeworkVsTestPoints, levelTrend, ruleCounts, subjectSummary } from "./dashboard";
 
 const rows = seedClass();
@@ -25,4 +26,14 @@ test("Sajid (18) fails English and Mathematics, nobody else fails", () => {
 
 test("the scatter has all 20 students", () => {
   expect(homeworkVsTestPoints(rows, "2026-12-13")).toHaveLength(20);
+});
+
+test("a dot shows the same numbers as the student's gap note", () => {
+  const points = homeworkVsTestPoints(rows, "2026-12-13");
+  for (const p of points) {
+    const note = homeworkVsTest(rows, p.student.id, "2026-12-13").find((g) => g.kind === "homework_high_tests_low");
+    if (note) expect([p.homework, p.test]).toEqual([note.homeworkAverage, note.testAverage]);
+  }
+  const jannatul = points.find((p) => p.student.roll === 7)!;
+  expect([jannatul.homework.toFixed(1), jannatul.test.toFixed(1)]).toEqual(["79.2", "54.0"]);
 });

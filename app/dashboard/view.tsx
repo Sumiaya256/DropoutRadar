@@ -6,7 +6,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSession } from "@/components/app-shell";
 import { useClassChoice, useClassRows } from "@/components/use-class";
 import { Card, LoadState, Notice, PageHeader, PlainStrip, StripBox } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
@@ -25,7 +24,6 @@ const RULE_NAMES: Record<RuleId, string> = {
 };
 
 export function DashboardPage() {
-  const { me } = useSession();
   const { current, classId, picker } = useClassChoice();
   const { rows, error, loading } = useClassRows(classId);
   const full = !!current?.managed;
@@ -85,10 +83,10 @@ export function DashboardPage() {
                 <Heatmap grid={data.grid} />
               </Chart>
             )}
-            <Chart title="4 · Homework vs tests" help="Each dot is one student. Shaded corner: good homework but weak tests. Named dots have a gap note.">
+            <Chart title="4 · Homework vs tests" help="Each dot is one student. Shaded corner: good homework (80%+) but weak tests (60% or less). Tests = the newest test in each subject, averaged. Named dots have a gap note.">
               <Scatter points={data.points} highlight={data.gapRolls} />
             </Chart>
-            <Chart title="5 · Latest test per subject" help="Which subject is the problem? (failing = below 33%)">
+            <Chart title="5 · Newest test per subject" help="Which subject is the problem? The class average of the newest test. Red line = 33%, the pass mark.">
               <SubjectBars subjects={data.subjects} />
             </Chart>
             {full && (
@@ -97,12 +95,6 @@ export function DashboardPage() {
               </Chart>
             )}
           </div>
-        )}
-        {me.role === "head" && (
-          <Notice>
-            Head Teacher views across classes (classes side by side, fees across the school, data-entry check) come after more classes are
-            added to the demo school.
-          </Notice>
         )}
       </LoadState>
     </>
@@ -203,7 +195,7 @@ function Heatmap({ grid }: { grid: ReturnType<typeof attendanceGrid> }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-muted">Darker = more unexplained absent days that week. E = excused days.</p>
+      <p className="mt-2 text-xs text-muted">Darker = more unexplained absent days that week. E = excused: the family told the school why.</p>
     </div>
   );
 }
@@ -223,9 +215,9 @@ function Scatter({ points, highlight }: { points: { student: { roll: number; nam
   // Named dots last, so they sit on top
   const ordered = [...points].sort((a, b) => Number(highlight.has(a.student.roll)) - Number(highlight.has(b.student.roll)));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-lg" role="img" aria-label="Homework average against test average for each student">
-      {/* the "good homework, weak tests" corner: homework 75%+ and tests 50% or less */}
-      <rect x={x(75)} y={y(50)} width={x(100) - x(75)} height={y(0) - y(50)} className="fill-amber-bg" />
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-lg" role="img" aria-label="Homework average against the average of the newest test in each subject, for each student">
+      {/* the "good homework, weak tests" corner: homework 80%+ and tests 60% or less */}
+      <rect x={x(80)} y={y(60)} width={x(100) - x(80)} height={y(0) - y(60)} className="fill-amber-bg" />
       {ticks.map((v) => (
         <g key={v}>
           <line x1={x(v)} y1={y(0)} x2={x(v)} y2={y(100)} className={v === 0 ? "stroke-muted/50" : "stroke-line-soft"} />
@@ -234,7 +226,7 @@ function Scatter({ points, highlight }: { points: { student: { roll: number; nam
           <text x={x(0) - 5} y={y(v) + 3} textAnchor="end" className="fill-muted text-[9px]">{v}%</text>
         </g>
       ))}
-      <text x={x(0)} y={12} className="fill-muted text-[10px]">↑ test average</text>
+      <text x={x(0)} y={12} className="fill-muted text-[10px]">↑ newest test in each subject, average</text>
       <text x={x(100)} y={H - 4} textAnchor="end" className="fill-muted text-[10px]">homework average →</text>
       {ordered.map((p) => {
         const named = highlight.has(p.student.roll);
@@ -243,7 +235,7 @@ function Scatter({ points, highlight }: { points: { student: { roll: number; nam
         const onLeft = p.homework > 70; // near the right edge: put the name on the left of the dot
         return (
           <g key={p.student.id}>
-            <title>{`${p.student.name}: homework ${oneDecimal(p.homework)}%, tests ${oneDecimal(p.test)}%`}</title>
+            <title>{`${p.student.name}: homework ${oneDecimal(p.homework)}%, newest tests ${oneDecimal(p.test)}%`}</title>
             <circle cx={cx} cy={cy} r={named ? 5 : 4} strokeWidth={1.5} className={named ? "fill-amber-dot stroke-white" : "fill-brand stroke-white"} />
             {named && (
               <text x={onLeft ? cx - 8 : cx + 8} y={cy + 3} textAnchor={onLeft ? "end" : "start"} className="fill-ink text-[10px] font-medium">
@@ -262,15 +254,17 @@ function SubjectBars({ subjects }: { subjects: { subject: string; average: numbe
   return (
     <div className="space-y-2.5">
       {subjects.map((s) => (
-        <div key={s.subject} className="grid grid-cols-[9rem_1fr_6.5rem] items-center gap-2 text-sm">
-          <span className="truncate" title={s.subject}>{s.subject}</span>
-          <div className="relative h-3 rounded-full bg-side">
+        <div key={s.subject} className="text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <span>{s.subject}</span>
+            <span className="tabular shrink-0 text-right text-xs">
+              {oneDecimal(s.average)}% · <span className={s.failing ? "text-red" : "text-muted"}>{s.failing} failing</span>
+            </span>
+          </div>
+          <div className="relative mt-1.5 h-3 rounded-full bg-side">
             <div className="h-3 rounded-full bg-brand" style={{ width: `${s.average}%` }} />
             <div className="absolute top-[-3px] h-[18px] w-px bg-red" style={{ left: "33%" }} title="33% pass line" />
           </div>
-          <span className="tabular text-right text-xs">
-            {oneDecimal(s.average)}% · <span className={s.failing ? "text-red" : "text-muted"}>{s.failing} failing</span>
-          </span>
         </div>
       ))}
     </div>
