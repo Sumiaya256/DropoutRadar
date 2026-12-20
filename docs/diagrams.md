@@ -452,6 +452,7 @@ erDiagram
         date due_date "7 days after"
         timestamptz done_at
         text note
+        jsonb note_reading "AI sorts the note, teacher confirms"
     }
     ACCESS_REQUEST {
         uuid id PK
