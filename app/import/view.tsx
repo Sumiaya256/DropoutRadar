@@ -8,9 +8,10 @@
 
 import { useState, type ChangeEvent } from "react";
 import { IconDownload, IconUpload } from "@tabler/icons-react";
-import { useClassChoice, useClassRows } from "@/components/use-class";
+import { FORM_MAX_AGE, useClassChoice, useClassRows } from "@/components/use-class";
 import { Button, Field, Footnote, LoadState, Notice, PageHeader, PlainStrip, Select, StripBox, inputClass } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
+import { forgetClass } from "@/lib/class-cache";
 import { todayInDhaka } from "@/lib/dates";
 import { nextTitle } from "@/lib/entry";
 import { parseSheet, templateRows, type Parsed } from "@/lib/excel/parse";
@@ -18,7 +19,7 @@ import { shortDate } from "@/lib/dates";
 
 export function ImportPage() {
   const { current, classId, picker } = useClassChoice((c) => c.mySubjects.length > 0);
-  const { rows, error, loading, reload } = useClassRows(classId);
+  const { rows, error, loading, reload } = useClassRows(classId, FORM_MAX_AGE);
   const [subjectId, setSubjectId] = useState("");
   const [fileName, setFileName] = useState("");
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -129,6 +130,7 @@ export function ImportPage() {
     const saved = (data as { saved: number } | null)?.saved ?? 0;
     setMessage({ tone: "success", text: `Saved ${saved} marks from ${fileName}. Each one shows this file as its source on the student page.` });
     setParsed(null);
+    forgetClass(current.id);
     reload();
   }
 

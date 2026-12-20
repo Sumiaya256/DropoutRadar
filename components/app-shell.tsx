@@ -26,6 +26,7 @@ import { supabase } from "@/lib/supabase";
 import { getMe } from "@/lib/auth";
 import { roleLabel, type Me, type Role } from "@/lib/roles";
 import { myClasses, type ClassInfo } from "@/lib/db";
+import { fetchNames, forgetAll } from "@/lib/class-cache";
 import { Loading, Notice } from "./ui";
 
 type Session = { me: Me; classes: ClassInfo[]; reload: () => void };
@@ -70,6 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       const classes = await myClasses(me);
       setSession({ me, classes });
       setState("ready");
+      fetchNames().catch(() => {}); // ready for the student page; it asks again if this fails
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setState("error");
@@ -88,6 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
       if ((event === "SIGNED_IN" || event === "SIGNED_OUT") && next !== userId) {
         userId = next;
+        forgetAll(); // another person may see different rows
         // Back to "loading" at once, so a page change right after logging in waits for the new login
         setState("loading");
         setTimeout(load, 0);

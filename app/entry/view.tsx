@@ -12,10 +12,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconCheck, IconFileSpreadsheet } from "@tabler/icons-react";
 import { useSession } from "@/components/app-shell";
-import { useClassChoice, useClassRows } from "@/components/use-class";
+import { FORM_MAX_AGE, useClassChoice, useClassRows } from "@/components/use-class";
 import { Button, Field, Footnote, LoadState, Notice, PageHeader, PlainStrip, Select, StripBox, inputClass } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
-import { saveRiskAssessments, loadClassRows } from "@/lib/db";
+import { saveRiskAssessments } from "@/lib/db";
+import { fetchClass, forgetClass } from "@/lib/class-cache";
 import { SCHOOL_DAYS, addDays, shortDate, todayInDhaka, weekLabel, weekStartOf } from "@/lib/dates";
 import {
   DAY_NAME,
@@ -102,7 +103,7 @@ function lastSchoolDay(d: string): string {
 
 function Daily({ guard }: { guard: Unsaved }) {
   const { current, classId, picker } = useClassChoice((c) => c.managed, guard.canLeave);
-  const { rows, error, loading, reload } = useClassRows(classId);
+  const { rows, error, loading, reload } = useClassRows(classId, FORM_MAX_AGE);
   const today = todayInDhaka();
   const [date, setDate] = useState(lastSchoolDay(today));
   const pick = (d: string) => d && d !== date && guard.canLeave() && setDate(d);
@@ -196,8 +197,9 @@ function DailyForm({
       setMessage({ tone: "error", text: `Nothing was saved: ${error.message}` });
       return;
     }
+    forgetClass(cls.id);
     try {
-      await saveRiskAssessments(await loadClassRows(cls.id), week);
+      await saveRiskAssessments(await fetchClass(cls.id), week);
     } catch {
       // The day is saved; the risk list recalculates colours itself when it opens.
     }
@@ -280,8 +282,7 @@ function DailyForm({
         )}
       </StripBox>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Footnote>Fees stay on the weekly tab. Holidays and absences here also show on the weekly tab.</Footnote>
+      <div className="flex justify-end">
         <Button onClick={save} disabled={busy}>
           <IconCheck size={18} aria-hidden /> {busy ? "Saving…" : `Save ${DAY_NAME[thisDay]}`}
         </Button>
@@ -294,7 +295,7 @@ function DailyForm({
 
 function Attendance({ guard }: { guard: Unsaved }) {
   const { current, classId, picker } = useClassChoice((c) => c.managed, guard.canLeave);
-  const { rows, error, loading } = useClassRows(classId);
+  const { rows, error, loading } = useClassRows(classId, FORM_MAX_AGE);
   const thisWeek = weekStartOf(todayInDhaka());
   const [week, setWeek] = useState(thisWeek);
   const weeks = [0, 1, 2, 3, 4, 5].map((i) => addDays(thisWeek, -7 * i));
@@ -383,9 +384,10 @@ function AttendanceForm({ rows, week, cls, onDirty }: { rows: ClassRows; week: s
       return;
     }
     onDirty(false);
+    forgetClass(cls.id);
     // Recalculate this week's colours from the fresh data, then show the risk list
     try {
-      const fresh = await loadClassRows(cls.id);
+      const fresh = await fetchClass(cls.id);
       await saveRiskAssessments(fresh, week);
     } catch {
       // The week is saved; the risk list recalculates colours itself when it opens.
@@ -473,8 +475,7 @@ function AttendanceForm({ rows, week, cls, onDirty }: { rows: ClassRows; week: s
         ))}
       </StripBox>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Footnote>Repeating the class is set once a year in the class list. It counts in every week&apos;s risk score.</Footnote>
+      <div className="flex justify-end">
         <Button onClick={save} disabled={busy}>
           <IconCheck size={18} aria-hidden /> {busy ? "Saving…" : "Save week and see risk list"}
         </Button>
@@ -488,7 +489,7 @@ function AttendanceForm({ rows, week, cls, onDirty }: { rows: ClassRows; week: s
 function Marks({ guard }: { guard: Unsaved }) {
   const { setDirty, canLeave } = guard;
   const { current, classId, picker } = useClassChoice((c) => c.mySubjects.length > 0, canLeave);
-  const { rows, error, loading, reload } = useClassRows(classId);
+  const { rows, error, loading, reload } = useClassRows(classId, FORM_MAX_AGE);
   const [subjectId, setSubjectId] = useState("");
   const subjects = current?.mySubjects ?? [];
   const subject = subjects.find((s) => s.id === subjectId) ?? subjects[0];
@@ -636,6 +637,7 @@ function MarksForm({
     });
     setBusy(false);
     if (error) return setMessage({ tone: "error", text: `Nothing was saved: ${error.message}` });
+    forgetClass(cls.id);
     onDirty(false);
     setMessage({
       tone: empty.length ? "warning" : "success",

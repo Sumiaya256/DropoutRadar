@@ -7,9 +7,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { ClassBriefing } from "@/components/class-briefing";
 import { useClassChoice, useClassRows } from "@/components/use-class";
-import { ButtonLink, Chevron, Footnote, LevelPill, LoadState, Notice, PageHeader, Select, Strip, StripBox, Tag } from "@/components/ui";
+import { ButtonLink, Chevron, LevelPill, LoadState, Notice, PageHeader, Select, Strip, StripBox, Tag } from "@/components/ui";
 import { latestWeek, scoreClass, weeksWithRecords, type StudentResult } from "@/lib/risk/from-records";
+import { briefingFor } from "@/lib/briefing";
 import { saveRiskAssessments } from "@/lib/db";
 import { todayInDhaka, weekLabel } from "@/lib/dates";
 import { DAY_NAME, classDays } from "@/lib/entry";
@@ -23,7 +25,7 @@ const HEADINGS: Record<Level, string> = {
 
 export function RiskPage() {
   const { current, classId, picker } = useClassChoice((c) => c.managed);
-  const { rows, error, loading } = useClassRows(classId);
+  const { rows, fresh, error, loading } = useClassRows(classId);
   const [pickedWeek, setPickedWeek] = useState("");
   const [greenOpen, setGreenOpen] = useState(false);
   const [saveProblem, setSaveProblem] = useState("");
@@ -31,12 +33,14 @@ export function RiskPage() {
   const weeks = useMemo(() => (rows ? weeksWithRecords(rows.weekly) : []), [rows]);
   const asOf = weeks.includes(pickedWeek) ? pickedWeek : (rows ? latestWeek(rows.weekly) : null);
   const scored = useMemo(() => (rows && asOf ? scoreClass(rows, asOf) : []), [rows, asOf]);
+  const briefing = useMemo(() => (rows && asOf ? briefingFor(rows, asOf, scored) : null), [rows, asOf, scored]);
   // School days of this week (up to today) that nobody has entered yet
   const missing = rows && asOf ? classDays(rows.weekly.filter((w) => w.week_start === asOf), asOf, todayInDhaka()).missing : [];
 
   // Keep risk_assessment in step with what the screen shows (follow-ups attach to those rows).
+  // Only from rows just read from Supabase, never from remembered ones.
   useEffect(() => {
-    if (!rows || !asOf) return;
+    if (!rows || !asOf || !fresh) return;
     let active = true;
     saveRiskAssessments(rows, asOf)
       .then(() => active && setSaveProblem(""))
@@ -44,7 +48,7 @@ export function RiskPage() {
     return () => {
       active = false;
     };
-  }, [rows, asOf]);
+  }, [rows, asOf, fresh]);
 
   if (!current) {
     return (
@@ -111,6 +115,8 @@ export function RiskPage() {
           </Notice>
         ) : (
           <>
+            {briefing && <ClassBriefing briefing={briefing} />}
+
             {(["red", "amber"] as Level[]).map((level) => (
               <section key={level}>
                 <Strip level={level}>
@@ -146,8 +152,7 @@ export function RiskPage() {
               </StripBox>
             </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Footnote>Colours come from our 4 set rules, not AI. Notes add no points. Invented demo school.</Footnote>
+            <div className="flex justify-end">
               <ButtonLink href="/follow-up" variant="secondary">
                 Plan follow-ups
               </ButtonLink>
