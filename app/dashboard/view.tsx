@@ -79,7 +79,7 @@ export function DashboardPage() {
               </Chart>
             )}
             {full && data.grid && (
-              <Chart title="3 · Unexplained absences, student by week" help="Who is slipping, and since when?" wide>
+              <Chart title="3 · Unexplained absences, student by week" help="Who needs support, and since when?" wide>
                 <Heatmap grid={data.grid} />
               </Chart>
             )}
