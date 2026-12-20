@@ -153,7 +153,7 @@ flowchart TB
         STO[Storage: voice message audio]
     end
 
-    LLM["OpenRouter, free AI models: explanation for the teacher"]
+    LLM["OpenRouter and Gemini, free AI models: explanation for the teacher"]
     TTS["Text-to-speech (Gemini): Bangla voice"]
     SMS[SMS gateway: demo mode]
 

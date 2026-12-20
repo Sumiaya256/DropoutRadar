@@ -153,6 +153,10 @@ After a call or visit, the teacher writes a short note in Bangla, English or a m
 
 The class briefing above the risk list is also written by our code, without AI.
 
+### When an AI service is busy
+
+Requests take turns between two services, OpenRouter and Google Gemini, and between the team's keys. If a key does not work, the next one is used. If one service has no good answer after 6 seconds, the other is asked too. After 20 seconds the teacher gets the ready-made text, or chooses the reason for a note by hand. The keys stay on the server and are never in this repository.
+
 ### Privacy
 
 For the AI explanation, the AI gets no name, roll number or phone number. From a follow-up note, our code takes out phone numbers and the names saved in the app, spelled the same way. It cannot find a name typed in Bangla or spelled differently, so the note box asks teachers not to write names. Free AI models may keep what is sent to them, so only invented demo data is used.
@@ -169,12 +173,13 @@ The Aethermind rulebook (7.2) requires teams to disclose the AI tools and extern
 | ChatGPT (OpenAI) | AI assistant | Assisted with project planning, prototype-building guidance and README review and revision |
 | Claude Code (Anthropic) | AI coding assistant | Wrote and tested much of the app code with the team in the build phase, and helped invent the demo school data |
 | OpenRouter (free models: Gemma or Nemotron, or another free model when those are busy) | External AI API | Suggests reasons and one action on the student page, in English and Bangla; sorts follow-up notes |
+| Google Gemini API (free tier: Gemini 3.5 Flash-Lite, then Gemini 3.6 Flash) | External AI API | The same two jobs as OpenRouter. The two services take turns, and each one is the backup for the other |
 | Supabase | External service | Database, logins and access rules |
 | SheetJS, Tabler Icons, Next.js, React, Tailwind CSS, Vitest | Open-source tools | Excel files, icons, the app itself and its tests |
 | Figma | Design and prototyping tool | Creating the interactive prototype |
 | Inter and Noto Sans Bengali | Open-source fonts (SIL Open Font License) | Typography in the prototype |
 
-- **External APIs:** none in Round 1; OpenRouter and Supabase in the build phase.
+- **External APIs:** none in Round 1; OpenRouter, Google Gemini and Supabase in the build phase.
 - **AI-generated images, video or audio:** All images, videos and audio used in the project, including the video pitch and the Bangla parent voice clip, were AI-generated.
 - **Planned:** Bangla text-to-speech for guardian voice messages. The service will be listed here when it is chosen.
 
