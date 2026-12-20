@@ -1,25 +1,28 @@
 "use client";
 
 // components/student-view.tsx
-// One student: why the colour, every number with who entered it, when and how (typed or Excel),
-// the last 6 weeks, each subject, and an empty box where the AI explanation will go.
+// One student: why the colour, every number with who entered it and when (and the Excel file, if any),
+// the AI explanation box, the message to the guardian, the last 6 weeks and each subject.
 // Subject Teachers see only their own subject until the Class Teacher approves full access.
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { IconArrowLeft, IconFileSpreadsheet, IconKeyboard, IconLock, IconSparkles } from "@tabler/icons-react";
+import { IconArrowLeft, IconFileSpreadsheet, IconLock } from "@tabler/icons-react";
+import { AiBox } from "./ai-box";
 import { useSession } from "./app-shell";
+import { GuardianMessage } from "./guardian-message";
 import { Button, Card, Field, LoadState, Notice, PageHeader, PlainStrip, StripBox, inputClass } from "./ui";
+import { buildBrief } from "@/lib/ai/brief";
 import { supabase } from "@/lib/supabase";
-import { loadClassRows, loadImportNames, loadStaffNames } from "@/lib/db";
+import { fetchClass, fetchNames, peekNames, peekStudent } from "@/lib/class-cache";
 import { factsFor, latestWeek, percentOf, weeksWithRecords } from "@/lib/risk/from-records";
 import { homeworkVsTest } from "@/lib/patterns/homework-vs-test";
 import { oneDecimal, scoreStudent } from "@/lib/risk/rules";
-import { addDays, shortDate, stamp, weekLabel } from "@/lib/dates";
+import { addDays, SCHOOL_DAYS, shortDate, stamp, weekLabel } from "@/lib/dates";
 import { classLabel } from "@/lib/roles";
-import { readEntered } from "@/lib/entry";
-import type { ClassRows, StudentRow, Source } from "@/lib/rows";
+import { DAY_NAME, readDays, readEntered, type DayMark } from "@/lib/entry";
+import type { ClassRows, StudentRow, Source, WeeklyRow } from "@/lib/rows";
 import type { RuleId } from "@/lib/types";
 
 type Loaded = {
@@ -32,8 +35,8 @@ type Loaded = {
 };
 
 const RULES: { rule: RuleId; title: string; threshold: string }[] = [
-  { rule: "absence", title: "Attendance", threshold: "Rule: 3 or more unexplained absences in the last 10 school days" },
-  { rule: "marks", title: "Tests", threshold: "Rule: latest test fell 15% or more, or failed 2+ subjects" },
+  { rule: "absence", title: "Attendance", threshold: "Rule: 3 or more absences with no reason given in the last 10 school days. Days the family explained do not count." },
+  { rule: "marks", title: "Tests", threshold: "Rule: the newest tests dropped by 15% or more of the earlier average, or are below 33% in 2 or more subjects" },
   { rule: "fees", title: "Fees", threshold: "Rule: 2 months or more late" },
   { rule: "repeating", title: "Repeating the class", threshold: "Rule: repeating this year" },
 ];
@@ -48,6 +51,27 @@ export function StudentView() {
   useEffect(() => {
     let active = true;
     (async () => {
+      // Class Teacher or Head Teacher, coming from the risk list: show the remembered rows at once,
+      // then read Supabase in the background. A Subject Teacher always waits for Supabase, because
+      // their access may just have been approved.
+      const kept = peekStudent(id);
+      const keptNames = peekNames();
+      const keptClass = kept && classes.find((c) => c.id === kept.classId && c.managed);
+      if (kept && keptNames && keptClass) {
+        const loaded: Loaded = { student: kept.student, classText: keptClass.label, rows: kept.rows, ...keptNames, request: null };
+        await Promise.resolve();
+        if (!active) return;
+        setData(loaded);
+        setError("");
+        // No connection: keep what is on the screen
+        const now = await Promise.all([fetchClass(kept.classId), fetchNames()]).catch(() => null);
+        if (!active || !now) return;
+        const [rows, names] = now;
+        const student = rows.students.find((s) => s.id === id) ?? kept.student;
+        if (rows !== kept.rows || names.files.size !== keptNames.files.size) setData({ ...loaded, ...names, rows, student });
+        return;
+      }
+
       const { data: student, error: e1 } = await supabase
         .from("student")
         .select("id, class_id, roll, name, guardian_name, guardian_phone, repeating_class, classroom(class_level, section)")
@@ -56,10 +80,9 @@ export function StudentView() {
       if (e1) throw new Error(e1.message);
       if (!student) throw new Error("this student was not found, or you are not connected to their class");
       const c = (student as unknown as { classroom: { class_level: number; section: string } }).classroom;
-      const [rows, staff, files, req] = await Promise.all([
-        loadClassRows(student.class_id),
-        loadStaffNames(),
-        loadImportNames(),
+      const [rows, names, req] = await Promise.all([
+        fetchClass(student.class_id),
+        fetchNames(),
         supabase
           .from("access_request")
           .select("status, requested_at")
@@ -73,8 +96,7 @@ export function StudentView() {
         student: student as StudentRow,
         classText: classLabel(c.class_level, c.section),
         rows,
-        staff,
-        files,
+        ...names,
         request: req.data?.[0] ?? null,
       });
       setError("");
@@ -82,7 +104,7 @@ export function StudentView() {
     return () => {
       active = false;
     };
-  }, [id, me.staffId, version]);
+  }, [id, me.staffId, version, classes]);
 
   const managed = !!data && classes.some((c) => c.id === data.student.class_id && c.managed);
   const fullAccess = managed || data?.request?.status === "approved";
@@ -101,19 +123,17 @@ export function StudentView() {
   );
 }
 
+// The Excel file a number came from. Nothing is shown for numbers entered in the app.
 function SourceTag({ source, importId, files }: { source?: Source; importId?: string | null; files: Map<string, string> }) {
-  if (source === "excel") {
-    const name = importId ? files.get(importId) : undefined;
-    return (
+  if (source !== "excel") return null;
+  const name = importId ? files.get(importId) : undefined;
+  return (
+    <>
+      {" · "}
       <span className="inline-flex items-center gap-1">
         <IconFileSpreadsheet size={14} aria-hidden /> {name ?? "Excel file"}
       </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <IconKeyboard size={14} aria-hidden /> typed
-    </span>
+    </>
   );
 }
 
@@ -139,7 +159,7 @@ function Details({
     const { facts, tests } = factsFor(rows, student, asOf);
     const risk = scoreStudent(facts);
     const gaps = homeworkVsTest(rows, student.id, asOf);
-    return { facts, tests, risk, gaps };
+    return { facts, tests, risk, gaps, brief: buildBrief(rows, student, asOf) };
   }, [rows, student, asOf, fullAccess]);
 
   // Per subject: latest tests and homework, with who entered them
@@ -203,7 +223,7 @@ function Details({
               {level === "red" ? "Red" : level === "amber" ? "Amber" : "Green"} ·{" "}
               {result.risk.points === 0 ? "no warning signs" : `${result.risk.points} warning sign${result.risk.points > 1 ? "s" : ""}`}
             </p>
-            <p className="text-sm">Week of {weekLabel(asOf)}. Colours come from our 4 set rules, not AI.</p>
+            <p className="text-sm">Week of {weekLabel(asOf)}.</p>
           </div>
 
           <PlainStrip>Why this colour</PlainStrip>
@@ -237,20 +257,19 @@ function Details({
                     <li key={n}>{n}</li>
                   ))}
                   {result.gaps.map((g) => (
-                    <li key={g.kind}>{g.text}. Possible reasons need a conversation; this is not an accusation.</li>
+                    <li key={g.kind}>{g.text}</li>
                   ))}
                 </ul>
               </StripBox>
             </>
           )}
 
-          <PlainStrip right={<span className="inline-flex items-center gap-1"><IconSparkles size={14} aria-hidden /> AI, coming next</span>}>
-            AI explanation
-          </PlainStrip>
-          <StripBox className="px-4 py-3 text-sm text-muted">
-            Here the AI will suggest 2–3 possible reasons from our fixed list and one action for you. Our code will check
-            every number first. It is teacher-only and never sent to guardians.
-          </StripBox>
+          <AiBox key={`${student.id} ${asOf}`} studentId={student.id} week={asOf} brief={result.brief} canAsk={managed} />
+
+          {/* Same students as the AI box: a warning sign or a homework and test gap */}
+          {managed && result.brief && (
+            <GuardianMessage key={`message ${student.id} ${asOf}`} student={student} week={asOf} rules={result.risk.hits.map((h) => h.rule)} who={who} />
+          )}
 
           <PlainStrip>Last {weeks.length} weeks</PlainStrip>
           <StripBox className="overflow-x-auto">
@@ -258,9 +277,10 @@ function Details({
               <thead className="text-left text-xs text-muted">
                 <tr className="border-b border-line-soft">
                   <th className="px-4 py-2 font-normal">Week</th>
-                  <th className="px-2 py-2 font-normal">Unexplained</th>
-                  <th className="px-2 py-2 font-normal">Excused</th>
-                  <th className="px-2 py-2 font-normal">Fees due</th>
+                  <th className="px-2 py-2 font-normal">Days absent</th>
+                  <th className="px-2 py-2 font-normal">No reason given</th>
+                  <th className="px-2 py-2 font-normal">Family told school</th>
+                  <th className="px-2 py-2 font-normal">Fees late</th>
                   <th className="px-4 py-2 font-normal">Entered by</th>
                 </tr>
               </thead>
@@ -275,16 +295,18 @@ function Details({
                           <span className="block text-xs text-amber">{readEntered(r).entered.size} of 5 days entered</span>
                         )}
                       </td>
+                      <td className="tabular px-2 py-2">{r ? r.unexplained_absences + r.excused_absences : "–"}</td>
                       <td className="tabular px-2 py-2">
-                        {r ? r.unexplained_absences : "–"}
-                        {r?.absent_days && <span className="ml-1 text-xs text-muted">({r.absent_days.replaceAll("-E", " excused")})</span>}
+                        {r ? r.unexplained_absences : "–"} <Days row={r} mark="absent" />
                       </td>
-                      <td className="tabular px-2 py-2">{r ? r.excused_absences : "–"}</td>
-                      <td className="tabular px-2 py-2">{r ? `${r.fee_months_due} mo` : "–"}</td>
+                      <td className="tabular px-2 py-2">
+                        {r ? r.excused_absences : "–"} <Days row={r} mark="excused" />
+                      </td>
+                      <td className="tabular px-2 py-2">{!r ? "–" : r.fee_months_due === 0 ? "None" : `${r.fee_months_due} month${r.fee_months_due === 1 ? "" : "s"}`}</td>
                       <td className="px-4 py-2 text-xs text-muted">
                         {r ? (
                           <>
-                            {who(r.entered_by)} · {stamp(r.entered_at)} · <SourceTag source={r.source} importId={r.import_id} files={files} />
+                            {who(r.entered_by)} · {stamp(r.entered_at)}<SourceTag source={r.source} importId={r.import_id} files={files} />
                           </>
                         ) : (
                           "not entered"
@@ -295,6 +317,9 @@ function Details({
                 })}
               </tbody>
             </table>
+            <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">
+              No reason given = unexplained absence (A). Family told school = excused absence (E). Only A can add a warning sign.
+            </p>
           </StripBox>
         </>
       )}
@@ -312,8 +337,8 @@ function Details({
                 <th className="px-4 py-2 font-normal">Subject</th>
                 <th className="px-2 py-2 font-normal">Tests</th>
                 <th className="px-2 py-2 font-normal">Homework handed in</th>
-                <th className="px-2 py-2 font-normal">Homework average</th>
-                <th className="px-4 py-2 font-normal">Latest test entered by</th>
+                <th className="px-2 py-2 font-normal">Average of homework handed in</th>
+                <th className="px-4 py-2 font-normal">Newest test entered by</th>
               </tr>
             </thead>
             <tbody>
@@ -337,7 +362,7 @@ function Details({
                     <td className="px-4 py-2 text-xs text-muted">
                       {last?.r && (
                         <>
-                          {who(last.r.entered_by)} · {stamp(last.r.entered_at)} ·{" "}
+                          {who(last.r.entered_by)} · {stamp(last.r.entered_at)}
                           <SourceTag source={last.r.source} importId={last.r.import_id} files={files} />
                         </>
                       )}
@@ -356,7 +381,7 @@ function Details({
     if (rule === "absence") return `Absent without explanation ${f.unexplainedAbsencesLast10} of the last 10 school days`;
     if (rule === "marks") {
       if (f.currentPercent === null) return "No test result yet";
-      const base = `Overall test ${f.previousPercent === null ? "" : `${oneDecimal(f.previousPercent)}% → `}${oneDecimal(f.currentPercent)}%`;
+      const base = `Newest test in each subject, average: ${oneDecimal(f.currentPercent)}%${f.previousPercent === null ? "" : ` (the tests before: ${oneDecimal(f.previousPercent)}%)`}`;
       return `${base}${f.failedSubjects ? `, failed ${f.failedSubjects} subject` : ", no failed subject"}`;
     }
     if (rule === "fees") return f.feeMonthsLate === 0 ? "Fees paid" : `Fees ${f.feeMonthsLate} month late`;
@@ -366,7 +391,7 @@ function Details({
   function provenance(rule: RuleId): string {
     if (rule === "absence") {
       return recent.length
-        ? `From ${recent.map((r) => `${shortDate(r.week_start)} (${who(r.entered_by)}, ${stamp(r.entered_at)}${r.source === "excel" ? ", Excel" : ", typed"})`).join(" and ")}`
+        ? `From ${recent.map((r) => `${shortDate(r.week_start)} (${who(r.entered_by)}, ${stamp(r.entered_at)}${r.source === "excel" ? ", Excel" : ""})`).join(" and ")}`
         : "No weekly record in the last 2 weeks";
     }
     if (rule === "fees") {
@@ -374,10 +399,17 @@ function Details({
     }
     if (rule === "marks") {
       const used = result?.tests.flatMap((t) => (t.latest ? [`${t.subject} ${t.latest.title} ${oneDecimal(t.latest.percent)}%`] : []));
-      return used && used.length ? `Latest tests: ${used.join(", ")}` : "";
+      return used && used.length ? `Newest tests: ${used.join(", ")}` : "";
     }
     return "Set once a year in the class list";
   }
+}
+
+// Which days: "(Sun, Wed)"
+function Days({ row, mark }: { row?: WeeklyRow; mark: DayMark }) {
+  const marks = readDays(row);
+  const days = SCHOOL_DAYS.filter((d) => marks[d] === mark).map((d) => DAY_NAME[d].slice(0, 3));
+  return days.length ? <span className="text-xs text-muted">({days.join(", ")})</span> : null;
 }
 
 function LinkButton({ href, children }: { href: string; children: React.ReactNode }) {

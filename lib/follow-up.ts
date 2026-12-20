@@ -4,6 +4,8 @@
 // step is done, even after newer weeks are saved (the home visit is due in 7 days, the
 // attendance check in 4 weeks, so a plan always outlives its week).
 
+import { dhakaDate } from "./dates";
+
 export type Step = "message_sent" | "guardian_called_back" | "home_visit" | "attendance_check";
 
 export type FollowUp = {
@@ -45,4 +47,13 @@ export function studentsToShow(flagged: string[], plans: Map<string, Plan>): { f
   const set = new Set(flagged);
   const stillOpen = [...plans.entries()].filter(([id, p]) => p.open && !set.has(id)).map(([id]) => id);
   return { flagged, stillOpen };
+}
+
+export type ApprovedMessage = { student_id: string; approved_at: string };
+
+// The newest guardian message approved for this student since a plan's week began (null if none).
+// An approval from before that week belongs to an older plan.
+export function approvedSince(approvals: ApprovedMessage[], studentId: string, weekStart: string): string | null {
+  const times = approvals.filter((a) => a.student_id === studentId && dhakaDate(a.approved_at) >= weekStart).map((a) => a.approved_at);
+  return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 }

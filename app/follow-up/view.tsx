@@ -11,12 +11,12 @@ import Link from "next/link";
 import { IconCircle, IconCircleCheck } from "@tabler/icons-react";
 import { useSession } from "@/components/app-shell";
 import { useClassChoice, useClassRows } from "@/components/use-class";
-import { Button, Card, Dot, Footnote, LoadState, Notice, PageHeader, PlainStrip, StripBox, inputClass } from "@/components/ui";
+import { Button, Card, Dot, LoadState, Notice, PageHeader, PlainStrip, StripBox, inputClass } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { loadRiskRows, saveRiskAssessments } from "@/lib/db";
 import { latestWeek, scoreClass, type StudentResult } from "@/lib/risk/from-records";
-import { latestPlans, studentsToShow, type FollowUp, type Step } from "@/lib/follow-up";
-import { addDays, shortDate, todayInDhaka, weekLabel } from "@/lib/dates";
+import { approvedSince, latestPlans, studentsToShow, type ApprovedMessage, type FollowUp, type Step } from "@/lib/follow-up";
+import { addDays, dhakaDate, shortDate, todayInDhaka, weekLabel } from "@/lib/dates";
 
 const STEPS: { step: Step; label: string; dueAfter: number }[] = [
   { step: "message_sent", label: "Message to guardian sent", dueAfter: 0 },
@@ -28,9 +28,11 @@ const STEPS: { step: Step; label: string; dueAfter: number }[] = [
 export function FollowUpPage() {
   const { me } = useSession();
   const { current, classId, picker } = useClassChoice((c) => c.managed);
-  const { rows, error, loading } = useClassRows(classId);
+  const { rows, fresh, error, loading } = useClassRows(classId);
   const [riskIds, setRiskIds] = useState<Map<string, string>>(new Map());
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
+  const [approvals, setApprovals] = useState<ApprovedMessage[]>([]);
+  const [approvalProblem, setApprovalProblem] = useState("");
   const [problem, setProblem] = useState("");
   const [ready, setReady] = useState(false);
   const today = todayInDhaka();
@@ -42,16 +44,21 @@ export function FollowUpPage() {
     if (!rows || !asOf) return;
     // Make sure this week's colours are saved (new plans attach to them), then read every plan
     // for this class from any week: a plan stays until all its steps are done.
-    await saveRiskAssessments(rows, asOf);
+    // (only from rows just read from Supabase, never from remembered ones)
+    if (fresh) await saveRiskAssessments(rows, asOf);
     const ids = rows.students.map((s) => s.id);
-    const [risks, res] = await Promise.all([
+    const [risks, res, approved] = await Promise.all([
       loadRiskRows(ids, asOf),
       supabase
         .from("follow_up")
         .select("id, assessment_id, step, status, due_date, done_at, note, created_at, risk_assessment!inner(student_id, week_start)")
         .in("risk_assessment.student_id", ids),
+      supabase.from("guardian_message_approval").select("student_id, approved_at").in("student_id", ids),
     ]);
     if (res.error) throw new Error(res.error.message);
+    // Only a hint on the first step: if it cannot be read, the follow-ups still work
+    setApprovals((approved.data ?? []) as ApprovedMessage[]);
+    setApprovalProblem(approved.error?.message ?? "");
     type Raw = Omit<FollowUp, "student_id" | "week_start"> & { risk_assessment: { student_id: string; week_start: string } };
     setRiskIds(new Map(risks.map((r) => [r.student_id, r.id])));
     setFollowUps(
@@ -62,7 +69,7 @@ export function FollowUpPage() {
       })),
     );
     setReady(true);
-  }, [rows, asOf]);
+  }, [rows, asOf, fresh]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -121,6 +128,10 @@ export function FollowUpPage() {
     const p = plans.get(s.student.id);
     const flaggedNow = s.risk.level !== "green";
     // A finished plan from an earlier week, and the student is flagged again: offer a new plan
+    // The step list shows this plan's week; without a list, show this week's approval above the button
+    const showSteps = !!p && (p.open || p.weekStart === asOf);
+    const approvedAt = asOf && approvedSince(approvals, s.student.id, showSteps ? p.weekStart : asOf);
+    const smsNote = approvedAt ? `SMS approved ${shortDate(dhakaDate(approvedAt))} (demo, not sent)` : "";
     const offerNew = flaggedNow && (!p || (!p.open && p.weekStart !== asOf));
     return (
       <section key={s.student.id}>
@@ -149,15 +160,16 @@ export function FollowUpPage() {
                   {p.open ? "" : " · all steps done"}
                 </p>
               )}
-              {(p.open || p.weekStart === asOf) && (
+              {showSteps && (
                 <ol className="relative ml-2 border-l border-line pl-5">
                   {STEPS.map(({ step, label }) => (
-                    <StepRow key={step} label={label} f={p.steps.find((f) => f.step === step)} today={today} onDone={markDone} onUndo={undo} />
+                    <StepRow key={step} label={label} f={p.steps.find((f) => f.step === step)} today={today} hint={step === "message_sent" ? smsNote : ""} onDone={markDone} onUndo={undo} />
                   ))}
                 </ol>
               )}
             </>
           )}
+          {!showSteps && smsNote && <p className="mb-2 text-sm text-green">{smsNote}</p>}
           {offerNew && (
             <Button variant="secondary" onClick={() => plan(s.student.id)} className={p ? "mt-2" : ""}>
               {p ? "Plan a new follow-up" : "Plan follow-up"}
@@ -187,6 +199,7 @@ export function FollowUpPage() {
               <Kpi n={overdue.length} label="steps overdue" tone={overdue.length ? "red" : undefined} />
             </div>
 
+            {approvalProblem && <Notice tone="warning">Could not read the approved guardian messages: {approvalProblem}</Notice>}
             {flagged.map(card)}
             {flagged.length === 0 && <Notice tone="success">Nobody is Red or Amber this week.</Notice>}
 
@@ -198,7 +211,6 @@ export function FollowUpPage() {
               </>
             )}
             {me.role === "head" && <ByClass />}
-            <Footnote>Steps are planned with due dates: message today, call back in 3 days, home visit in 7, attendance check in 4 weeks.</Footnote>
           </>
         )}
       </LoadState>
@@ -219,12 +231,14 @@ function StepRow({
   label,
   f,
   today,
+  hint,
   onDone,
   onUndo,
 }: {
   label: string;
   f: FollowUp | undefined;
   today: string;
+  hint?: string;
   onDone: (f: FollowUp, note: string) => void;
   onUndo: (f: FollowUp) => void;
 }) {
@@ -242,6 +256,7 @@ function StepRow({
           {!f ? "not planned" : isDone ? `done ${shortDate(f.done_at!.slice(0, 10))}` : `due ${shortDate(f.due_date)}${late ? " · overdue" : ""}`}
         </span>
       </div>
+      {hint && <p className="text-xs text-green">{hint}</p>}
       {f?.note && <p className="text-xs text-muted">Note: {f.note}</p>}
       {f && !isDone && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">

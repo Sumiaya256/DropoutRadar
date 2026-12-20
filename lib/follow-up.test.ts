@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { latestPlans, studentsToShow, type FollowUp } from "./follow-up";
+import { approvedSince, latestPlans, studentsToShow, type FollowUp } from "./follow-up";
 
 const f = (student: string, week: string, step: FollowUp["step"], status: FollowUp["status"]): FollowUp => ({
   id: `${student}-${week}-${step}`,
@@ -30,4 +30,14 @@ test("the newest plan wins; a finished plan is not 'still open'", () => {
   ]);
   expect(plans.get("arif")).toMatchObject({ weekStart: "2026-12-13", open: false });
   expect(studentsToShow([], plans).stillOpen).toEqual([]);
+});
+
+test("the newest approved message since the plan's week, in Dhaka time", () => {
+  const a = (student_id: string, approved_at: string) => ({ student_id, approved_at });
+  const list = [a("mehedi", "2026-12-14T05:00:00Z"), a("mehedi", "2026-12-20T05:00:00Z"), a("sadia", "2026-12-21T05:00:00Z")];
+  expect(approvedSince(list, "mehedi", "2026-12-13")).toBe("2026-12-20T05:00:00Z");
+  expect(approvedSince(list, "mehedi", "2026-12-27")).toBeNull();
+  expect(approvedSince(list, "arif", "2026-12-13")).toBeNull();
+  // 1:00 AM on Sunday 20 Dec in Dhaka is still Saturday in UTC: it belongs to the new week
+  expect(approvedSince([a("arif", "2026-12-19T19:00:00Z")], "arif", "2026-12-20")).toBe("2026-12-19T19:00:00Z");
 });

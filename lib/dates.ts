@@ -20,6 +20,11 @@ export function todayInDhaka(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
 }
 
+// The Dhaka date of a saved time (a time before 6 AM in Dhaka is still the day before in UTC)
+export function dhakaDate(iso: string): string {
+  return todayInDhaka(new Date(iso));
+}
+
 // The Sunday on or before this date
 export function weekStartOf(d: string): string {
   return addDays(d, -parse(d).getUTCDay());
