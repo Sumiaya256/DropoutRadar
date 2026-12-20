@@ -11,6 +11,9 @@ The AI explains patterns our code has already found; it does not decide the risk
 Updated 18 Dec 2026: colours by role, so each diagram reads at a glance; homework and tests
 are stored once with their total marks; the entity relationship diagram is split into three parts.
 
+Updated 20 Dec 2026: the guardian SMS starts from our ready-made Bangla texts, not from AI. The teacher edits and
+approves it, and the approval is saved. Nothing is sent yet (demo). Voice messages and the `MESSAGE` table are planned.
+
 **Colour key used in every diagram**
 
 | Colour | Means |
@@ -150,7 +153,7 @@ flowchart TB
         STO[Storage: voice message audio]
     end
 
-    LLM["LLM API (Gemini): explanation + Bangla SMS"]
+    LLM["OpenRouter, free AI models: explanation for the teacher"]
     TTS["Text-to-speech (Gemini): Bangla voice"]
     SMS[SMS gateway: demo mode]
 
@@ -400,6 +403,9 @@ erDiagram
     STUDENT ||--o{ RISK_ASSESSMENT : "is flagged in"
     STAFF ||--o{ RISK_ASSESSMENT : "saved"
     RISK_ASSESSMENT ||--o{ MESSAGE : "leads to"
+    RISK_ASSESSMENT ||--o{ GUARDIAN_MESSAGE_APPROVAL : "has approved SMS"
+    STAFF ||--o{ GUARDIAN_MESSAGE_APPROVAL : approved
+    STUDENT ||--o{ GUARDIAN_MESSAGE_APPROVAL : "is about"
     RISK_ASSESSMENT ||--o{ FOLLOW_UP : "is followed up by"
     STAFF ||--o{ FOLLOW_UP : logs
     STAFF ||--o{ ACCESS_REQUEST : "asks (Subject Teacher)"
@@ -426,6 +432,16 @@ erDiagram
         text audio_url
         text status "draft, sent, failed"
         timestamptz sent_at
+    }
+    GUARDIAN_MESSAGE_APPROVAL {
+        uuid id PK
+        uuid assessment_id FK
+        uuid student_id FK
+        text recipient_name
+        text recipient_phone "as saved for the student"
+        text body_bn "at most 70 characters"
+        uuid approved_by FK
+        timestamptz approved_at "never changed after saving"
     }
     FOLLOW_UP {
         uuid id PK
@@ -493,7 +509,7 @@ sequenceDiagram
             UI->>AI: Facts and pattern
             AI->>AI: LLM gives reasons from our list + one action
             AI->>AI: Check every number, or use the template
-            AI-->>UI: Explanation (teacher only) + Bangla SMS
+            AI-->>UI: Explanation (teacher only)
         end
     end
 ```

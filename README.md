@@ -6,7 +6,7 @@ Aethermind 2026 · Round 1 · Category 2.6: Edtech · **SDG Target 4.1**
 
 DropoutRadar is an early-warning concept for schools in Bangladesh. Class teachers enter attendance, marks and fee information once a week. A rule-based system identifies students as **Red, Amber or Green** and shows the reasons behind each flag. AI is planned to explain those reasons in simple Bangla and help prepare parent voice messages or SMS. Teachers follow up with students and parents, while the head teacher monitors the progress.
 
-> **Round 1 prototype:** This repository contains only the static frontend mockup and project documentation. It does not contain a backend, database, API integration or AI implementation.
+> **Build phase (11 to 20 December 2026):** This repository now holds the working app: logins and roles, weekly entry, Excel import, the risk list, follow-ups, a dashboard, a short class briefing, the AI explanation, and a Bangla SMS that the teacher edits and approves. Sending the SMS and voice messages are planned, not built yet.
 
 ## Round 1 submission links
 
@@ -33,7 +33,7 @@ DropoutRadar is an early-warning concept for schools in Bangladesh. Class teache
 | 1. Collect | Enter weekly attendance, test marks, failed subjects and fee status, or upload an Excel file | Class teacher | Software |
 | 2. Clean | Match student records, handle missing entries and calculate weekly totals | System | Software |
 | 3. Score | Assign Red, Amber or Green risk levels and show the reasons | System | Our rule-based logic, not AI |
-| 4. Explain and communicate | Generate a simple Bangla explanation and prepare a parent voice message or SMS | System | Planned AI functionality |
+| 4. Explain and communicate | Suggest 2 or 3 possible reasons and one action, in English and Bangla. Prepare a Bangla SMS for the guardian, which the teacher edits and approves (demo: not sent). Voice message (planned) | System | AI writes its own reasons from the student's records; our code checks every answer. The SMS starts from our ready-made texts, not from AI |
 | 5. Act and track | Teachers contact or visit families; the head teacher monitors follow-up actions | School staff | Follow-up tracking |
 
 Follow-up outcomes can be reviewed each term to evaluate and adjust the initial risk thresholds.
@@ -57,7 +57,7 @@ The following are proposed starting rules for the prototype and pilot. Each trig
 
 Teachers can see the reasons behind each risk level, rather than only seeing a colour. These thresholds are initial assumptions and will need to be evaluated using pilot data.
 
-## Tech stack (planned for the build phase)
+## Tech stack
 
 <table>
   <tr>
@@ -68,7 +68,7 @@ Teachers can see the reasons behind each risk level, rather than only seeing a c
   </tr>
   <tr>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/vercel/000000/ffffff" width="48" height="48" alt=""><br><b>Vercel</b><br>Puts the app online.</td>
-    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/googlegemini" width="48" height="48" alt=""><br><b>Gemini API</b><br>Writes the Bangla explanation and voice message.</td>
+    <td align="center" width="25%"><img src="https://cdn.simpleicons.org/openrouter" width="48" height="48" alt=""><br><b>OpenRouter</b><br>Free AI models that suggest reasons to the teacher.</td>
     <td align="center" width="25%"><img src="https://sheetjs.com/sketch128.png" width="48" height="48" alt=""><br><b>SheetJS</b><br>Reads uploaded Excel files.</td>
     <td align="center" width="25%"><img src="https://cdn.simpleicons.org/github/181717/ffffff" width="48" height="48" alt=""><br><b>GitHub</b><br>Keeps our code and its history.</td>
   </tr>
@@ -125,11 +125,30 @@ DropoutRadar cannot solve the underlying causes of school dropout, including pov
 
 A risk flag is an indication that a student may need attention; it is not a final judgement about the student. School staff should review the reasons and speak with the student or family before deciding what support is appropriate.
 
-## Round 1 scope and project status
+## Project status
 
-In accordance with the Aethermind 2026 Round 1 restrictions, this repository contains only the static frontend mockup and documentation. It has **no backend, database, API integration or AI code**. Development of those components is planned to begin in the build phase from **11 December 2026 at 12:00 PM**.
+Round 1 was a static mockup with no backend or AI, as the Aethermind 2026 rules required. The backend, database, API and AI code were written in the build phase, from **11 December 2026 at 12:00 PM**.
 
-All names, phone numbers and figures shown in the prototype are **fictional sample data**. They do not represent real students or school records.
+### How the AI explanation works
+
+1. **Our code finds the pattern**, with exact numbers (for example: absent 3 of the last 10 school days, fees 3 months late).
+2. **The AI writes** 2 or 3 possible reasons and one action, in English and Bangla. It gets those patterns, what stands out in plain words (for example: fees went up in the same week the absences began), and the last 6 weeks: absences by day, tests and homework per subject, and fees. Each reason points to the facts behind it.
+3. **Our code checks the answer:** every reason must point to real facts of that student and say "may", any number must be in those facts, it must not say the opposite of what stands out, and blaming words, predictions and sensitive guesses are refused. The facts and numbers on the screen are written by our code, not by the AI. A reason that fails is dropped. If the AI is busy or fewer than 2 good reasons are left after a second try, a ready-made text from our own list is shown instead, and the label says so.
+4. **The teacher decides.** The AI never sets the Red, Amber or Green colour, and its reasons are never sent to guardians.
+
+### How the guardian message works
+
+1. **Our code picks a ready-made Bangla text** that fits the student's warning signs. Each of the 16 texts fits one SMS (70 characters). No AI is used.
+2. **The teacher may edit it.** Our code stops numbers, fees, blame and predictions, because anyone holding the phone can read an SMS.
+3. **The teacher approves it.** The exact text, the guardian, the teacher and the time are saved, and the app cannot change or delete that record. This is a demo: no SMS is sent.
+
+The class briefing above the risk list is also written by our code, without AI.
+
+### Privacy
+
+The AI gets no name, roll number or phone number. Free AI models may keep what is sent to them, so only invented demo data is used.
+
+All names, phone numbers and figures shown in the prototype and the app are **fictional sample data**. They do not represent real students or school records.
 
 ## AI tools and other tools used
 
@@ -139,12 +158,16 @@ The Aethermind playbook requires teams to disclose the AI tools and external API
 |---|---|---|
 | Claude (Anthropic) | AI assistant | Assisted with the lean canvas, sample data, video-script drafting and Figma prototype screen development |
 | ChatGPT (OpenAI) | AI assistant | Assisted with project planning, prototype-building guidance and README review and revision |
+| Claude Code (Anthropic) | AI coding assistant | Wrote and tested much of the app code with the team in the build phase, and helped invent the demo school data |
+| OpenRouter (free models: Gemma or Nemotron, or another free model when those are busy) | External AI API | Suggests reasons and one action on the student page, in English and Bangla |
+| Supabase | External service | Database, logins and access rules |
+| SheetJS, Tabler Icons, Next.js, React, Tailwind CSS, Vitest | Open-source tools | Excel files, icons, the app itself and its tests |
 | Figma | Design and prototyping tool | Creating the interactive prototype |
 | Inter and Noto Sans Bengali | Open-source fonts (SIL Open Font License) | Typography in the prototype |
 
-- **External APIs used in Round 1:** None.
+- **External APIs:** none in Round 1; OpenRouter and Supabase in the build phase.
 - **AI-generated images, video or audio:** All images, videos and audio used in the project, including the video pitch and the Bangla parent voice clip, were AI-generated.
-- **Planned for the build phase:** An AI model to generate Bangla explanations and Bangla text-to-speech for parent voice calls. The specific models and APIs will be documented here if and when they are selected and integrated.
+- **Planned:** Bangla text-to-speech for guardian voice messages. The service will be listed here when it is chosen.
 
 ## Team
 
