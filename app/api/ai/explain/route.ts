@@ -14,8 +14,8 @@ import { backupFor, readSaved, toSaved } from "@/lib/ai/check";
 import { todayInDhaka, weekStartOf } from "@/lib/dates";
 import { loadClassRows, saveRiskAssessments } from "@/lib/db";
 
-// Free models can be slow: let the server wait a little longer than our own limit (55 seconds, lib/ai/ask.ts)
-export const maxDuration = 75;
+// Our own limit for the AI is 20 seconds (lib/ai/ask.ts); the rest is for the database
+export const maxDuration = 45;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,8 +65,7 @@ export async function POST(request: Request) {
     const saved = readSaved(before.data?.ai_explanation, brief);
     if (saved && saved !== "changed" && body?.again !== true) return NextResponse.json({ suggestion: saved, saved: true });
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const asked = apiKey ? await askAi(brief, apiKey) : { ok: false as const, problem: "OPENROUTER_API_KEY is missing" };
+    const asked = await askAi(brief);
     if (!asked.ok) {
       // For us, in the server log. The teacher sees the ready-made text and a plain sentence.
       console.warn(`AI explanation: ready-made text used (${asked.problem})`);

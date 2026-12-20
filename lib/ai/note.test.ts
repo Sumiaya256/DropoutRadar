@@ -10,7 +10,10 @@ const problem = (raw: unknown, note = FEES) => {
   const r = checkReading(raw, note, DAY);
   return r.ok ? null : r.problem;
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 test("a good answer passes, and our code works out the date", () => {
   expect(checkReading({ reason: "cannot_pay", words: "বাবার কাজ বন্ধ", promise: "১০ তারিখের পর" }, FEES, DAY)).toEqual({
@@ -87,13 +90,14 @@ test("our next steps never tell a teacher to punish or send a student away", () 
 });
 
 test("the AI gets a second chance when its words are not in the note", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "note-key");
   const answers = [{ reason: "illness", words: "মায়ের অসুখ", promise: null }, { reason: "cannot_pay", words: "বাবার কাজ বন্ধ", promise: null }];
   const sent: string[] = [];
   vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
     sent.push(String(init.body));
     return new Response(JSON.stringify({ model: "m", choices: [{ message: { content: JSON.stringify(answers[sent.length - 1]) } }] }));
   });
-  const r = await askChecked(notePrompt(FEES), (raw) => checkReading(raw, FEES, DAY), "k");
+  const r = await askChecked(notePrompt(FEES), (raw) => checkReading(raw, FEES, DAY), 0);
   expect(r).toMatchObject({ ok: true, answer: { reason: "cannot_pay" } });
   expect(sent).toHaveLength(2);
   expect(sent[1]).toContain("copy them exactly");

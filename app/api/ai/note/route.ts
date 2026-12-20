@@ -11,7 +11,7 @@ import { askChecked } from "@/lib/ai/ask";
 import { checkReading, cleanNote, notePrompt } from "@/lib/ai/note";
 import { dhakaDate } from "@/lib/dates";
 
-export const maxDuration = 75; // a little longer than our own limit in lib/ai/ask.ts
+export const maxDuration = 45; // our own limit for the AI is 20 seconds (lib/ai/ask.ts); the rest is for the database
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -54,10 +54,7 @@ export async function POST(request: Request) {
 
     const note = cleanNote(row.note, [student.name, student.guardian_name]);
     const day = dhakaDate(row.done_at ?? row.created_at);
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const asked = apiKey
-      ? await askChecked(notePrompt(note), (raw) => checkReading(raw, note, day), apiKey)
-      : { ok: false as const, problem: "OPENROUTER_API_KEY is missing" };
+    const asked = await askChecked(notePrompt(note), (raw) => checkReading(raw, note, day));
     if (!asked.ok) {
       // For us, in the server log. The teacher can still choose the reason by hand.
       console.warn(`Note reader: no usable answer (${asked.problem})`);

@@ -148,9 +148,18 @@ function contradicts(en: string, brief: Brief): string | null {
   return null;
 }
 
+// Some models copy the fact ids into the sentence: "… at home. [F1, F2]". The app shows the facts below
+// the reason anyway, so the ids are taken out. Every check still reads the sentence that is left.
+const FACT_IDS = /\s*[[(]\s*F\d+(\s*,\s*F\d+)*\s*[\])]/g;
+function withoutIds(x: unknown): Record<string, unknown> {
+  const one = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const clean = (t: unknown) => (typeof t === "string" ? t.replace(FACT_IDS, "") : t);
+  return { ...one, en: clean(one.en), bn: clean(one.bn) };
+}
+
 // The reason if it is fine, or a text that says what is wrong
 function checkReason(x: unknown, brief: Brief, known: Map<string, Brief["facts"][number]>, allowed: ReturnType<typeof numbersIn>): Reason | string {
-  const one = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const one = withoutIds(x);
   const facts = [...new Set(Array.isArray(one.facts) ? (one.facts as unknown[]) : [])].filter((id): id is string => known.has(id as string)).slice(0, 3);
   if (facts.length === 0) return ": points to no real fact";
   const problem = checkText(one.en, "en", allowed) ?? checkText(one.bn, "bn", allowed);
@@ -185,7 +194,7 @@ export function checkAnswer(raw: unknown, brief: Brief): Checked {
   }
   if (reasons.length < 2) return fail(problems.join("; "));
 
-  const a = (r.action && typeof r.action === "object" ? r.action : {}) as Record<string, unknown>;
+  const a = withoutIds(r.action);
   const problem = checkText(a.en, "en", allowed) ?? checkText(a.bn, "bn", allowed);
   if (problem) return fail(`action, ${problem}`);
   const action = { en: (a.en as string).trim(), bn: (a.bn as string).trim() };

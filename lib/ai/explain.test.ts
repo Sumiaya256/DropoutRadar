@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { scoreClass } from "../risk/from-records";
 import { seedClass } from "../test/seed-fixture";
 import { askAi, buildPrompt } from "./ask";
@@ -271,13 +271,24 @@ test("a saved answer comes back, until the records change", () => {
   expect(readSaved(null, mehedi)).toBeNull();
 });
 
+test("fact ids copied into a sentence are taken out, and the other checks still work", () => {
+  const ids = (t: { en: string; bn: string }) => ({ ...t, en: `${t.en} [F1, F2]`, bn: `${t.bn} (F1)` });
+  const r = checkAnswer({ reasons: good.reasons.map(ids), action: ids(good.action) }, mehedi);
+  expect(r.ok && r.answer).toEqual(good);
+  expect(second({ en: "The student may have been ill for 9 days. [F1]" })).toContain("the number 9 is not in the facts");
+});
+
 test("JSON is found even inside ``` marks", () => {
   expect(readJson('```json\n{"a": 1}\n```')).toEqual({ a: 1 });
   expect(readJson("Sorry, I cannot help.")).toBeNull();
 });
 
-// ===== The AI call itself, with an invented OpenRouter =====
-afterEach(() => vi.unstubAllGlobals());
+// ===== The AI call itself, with an invented OpenRouter (two services and several keys: keys.test.ts) =====
+beforeEach(() => vi.stubEnv("OPENROUTER_API_KEY", "k"));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 // Plays the given answers one after another, and keeps what was sent
 function play(...answers: { status?: number; content?: unknown }[]) {
   const sent: { model?: string; messages: { role: string; content: string }[] }[] = [];
@@ -293,44 +304,41 @@ const bad = { content: JSON.stringify({ ...good, reasons: [] }) };
 
 test("AI call: a good answer uses one request", async () => {
   const sent = play(ok);
-  expect(await askAi(mehedi, "k")).toMatchObject({ ok: true, model: "some/model:free" });
+  expect(await askAi(mehedi, 0)).toMatchObject({ ok: true, model: "some/model:free" });
   expect(sent).toHaveLength(1);
 });
 
 test("AI call: thinking is off, so the model does not use all its space to think", async () => {
   const sent = play(ok);
-  await askAi(mehedi, "k");
+  await askAi(mehedi, 0);
   expect(sent[0]).toMatchObject({ reasoning: { enabled: false } });
 });
 
 test("AI call: a refused answer gets one more chance, told what was wrong, then another model", async () => {
   let sent = play(bad, ok);
-  expect((await askAi(mehedi, "k")).ok).toBe(true);
+  expect((await askAi(mehedi, 0)).ok).toBe(true);
   expect(sent).toHaveLength(2);
   expect(sent[1].messages.at(-1)!.content).toContain("needs 2 or 3 reasons");
   sent = play(bad, bad, ok);
-  expect((await askAi(mehedi, "k")).ok).toBe(true);
+  expect((await askAi(mehedi, 0)).ok).toBe(true);
   expect(sent.map((b) => b.model ?? "our models")).toEqual(["our models", "our models", "openrouter/free"]);
   sent = play(bad);
-  expect((await askAi(mehedi, "k")).ok).toBe(false);
+  expect((await askAi(mehedi, 0)).ok).toBe(false);
   expect(sent).toHaveLength(3);
 });
 
 test("AI call: a busy model or an empty answer moves on to the free router", async () => {
   for (const first of [{ status: 429 }, { status: 400 }, { content: null }, { content: " " }]) {
     const sent = play(first, ok);
-    expect((await askAi(mehedi, "k")).ok).toBe(true);
+    expect((await askAi(mehedi, 0)).ok).toBe(true);
     expect(sent.map((b) => b.model ?? "our models")).toEqual(["our models", "openrouter/free"]);
   }
-  let sent = play({ status: 429 });
-  expect(await askAi(mehedi, "k")).toEqual({ ok: false, problem: "OpenRouter answered 429, then OpenRouter answered 429" });
+  const sent = play({ status: 429 });
+  expect(await askAi(mehedi, 0)).toEqual({ ok: false, problem: "OpenRouter answered 429, then OpenRouter answered 429" });
   expect(sent).toHaveLength(2);
-  sent = play({ status: 401 }); // a wrong key: asking again would not help
-  await askAi(mehedi, "k");
-  expect(sent).toHaveLength(1);
 });
 
 test("AI call: no internet", async () => {
   vi.stubGlobal("fetch", async () => { throw new TypeError("no internet"); });
-  expect(await askAi(mehedi, "k")).toEqual({ ok: false, problem: "TypeError, then TypeError" });
+  expect(await askAi(mehedi, 0)).toEqual({ ok: false, problem: "OpenRouter: TypeError, then OpenRouter: TypeError" });
 });
