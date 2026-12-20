@@ -1,5 +1,6 @@
 // lib/ai/ask.ts
-// Step 2 of the AI explanation: the only place that talks to the AI (OpenRouter, server only).
+// The only place that talks to the AI (OpenRouter, server only). askChecked is shared with the note reader (note.ts).
+// askAi is step 2 of the AI explanation:
 // The AI gets the numbered facts from brief.ts and writes its own reasons and one action.
 // It is never shown our ready-made list (lists.ts), and gets no name, roll or phone number.
 
@@ -75,13 +76,18 @@ Return only this JSON:
 {"reasons": [{"en": "...", "bn": "...", "facts": ["F1", "F2"]}], "action": {"en": "...", "bn": "..."}}`;
 }
 
-export type Asked = { ok: true; answer: Answer; model: string } | { ok: false; problem: string };
+export type Asked<T = Answer> = { ok: true; answer: T; model: string } | { ok: false; problem: string };
+type Check<T> = (raw: unknown) => { ok: true; answer: T } | { ok: false; problem: string };
 
-export async function askAi(brief: Brief, apiKey: string, tries: object[] = TRIES): Promise<Asked> {
+export const askAi = (brief: Brief, apiKey: string, tries: object[] = TRIES): Promise<Asked> =>
+  askChecked(buildPrompt(brief), (raw) => checkAnswer(raw, brief), apiKey, tries);
+
+// Sends one prompt, and gives back only an answer that passed our check
+export async function askChecked<T>(prompt: string, check: Check<T>, apiKey: string, tries: object[] = TRIES): Promise<Asked<T>> {
   const all = AbortSignal.timeout(WAIT_MS);
   const messages = [
     { role: "system", content: "You are a careful, experienced adviser to school teachers in Bangladesh. Return valid JSON only." },
-    { role: "user", content: buildPrompt(brief) },
+    { role: "user", content: prompt },
   ];
   const problems: string[] = []; // every problem goes to the server log
   let at = 0; // which of the tries
@@ -114,7 +120,7 @@ export async function askAi(brief: Brief, apiKey: string, tries: object[] = TRIE
         at += 1;
         continue;
       }
-      const checked = checkAnswer(readJson(text), brief);
+      const checked = check(readJson(text));
       if (checked.ok) return { ...checked, model: data.model ?? "openrouter" };
       problems.push(`failed our check: ${checked.problem}`);
       if (corrected) {
