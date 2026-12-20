@@ -106,7 +106,7 @@ function Suggest({ studentId, week, brief, canAsk }: { studentId: string; week: 
           </p>
           {canAsk && (
             <Button onClick={() => ask(false)} disabled={busy}>
-              {busy ? "Thinking… this can take up to a minute" : "Suggest reasons"}
+              {busy ? "Thinking… this can take about 20 seconds" : "Suggest reasons"}
             </Button>
           )}
         </>
@@ -191,7 +191,7 @@ function Suggest({ studentId, week, brief, canAsk }: { studentId: string; week: 
             )}
             {canAsk && (
               <button type="button" onClick={() => ask(true)} disabled={busy} className="text-brand disabled:opacity-60">
-                {busy ? "Thinking… this can take up to a minute" : s.kind === "ai" ? "Ask again" : "Try the AI again"}
+                {busy ? "Thinking… this can take about 20 seconds" : s.kind === "ai" ? "Ask again" : "Try the AI again"}
               </button>
             )}
           </div>

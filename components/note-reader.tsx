@@ -136,7 +136,7 @@ export function NoteReader({ followUpId, note, saved, onSaved }: { followUpId: s
       ) : (
         <button type="button" onClick={ask} disabled={busy} className="mt-1 mr-3 inline-flex items-center gap-1 text-xs font-medium text-brand disabled:opacity-60">
           <IconSparkles size={14} aria-hidden />
-          {busy ? "Reading… this can take up to a minute" : "Read this note with AI"}
+          {busy ? "Reading… this can take about 20 seconds" : "Read this note with AI"}
         </button>
       )}
       {message && (
