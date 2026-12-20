@@ -2,6 +2,7 @@
 // Reading and saving through Supabase. Row-level security (003_policies.sql) decides what
 // each teacher gets back, so these functions never filter by role themselves.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import type { AssessmentRow, ClassRows, ResultRow, StudentRow, SubjectRow, WeeklyRow } from "./rows";
 import type { Me } from "./roles";
@@ -32,6 +33,14 @@ async function fetchAll<T>(
     all.push(...(data ?? []));
     if (!data || data.length < PAGE) return all;
   }
+}
+
+// Marks are the biggest table: asking for 5 students at a time, all at once, is faster than
+// one long list read page after page.
+function groupsOf<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -80,21 +89,21 @@ export async function loadImportNames(): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.id, r.file_name]));
 }
 
-// Everything about one class: students, weekly records, homework and tests, results
-export async function loadClassRows(classId: string): Promise<ClassRows> {
-  const students = check(
-    await supabase
-      .from("student")
-      .select("id, class_id, roll, name, guardian_name, guardian_phone, repeating_class")
-      .eq("class_id", classId)
-      .eq("enrolled", true)
-      .order("roll"),
-  ) as StudentRow[];
+// Everything about one class: students, weekly records, homework and tests, results.
+// The AI route passes its own connection (db, with the teacher's login) and one student only.
+export async function loadClassRows(classId: string, db: SupabaseClient = supabase, onlyStudent?: string): Promise<ClassRows> {
+  let query = db
+    .from("student")
+    .select("id, class_id, roll, name, guardian_name, guardian_phone, repeating_class")
+    .eq("class_id", classId)
+    .eq("enrolled", true);
+  if (onlyStudent) query = query.eq("id", onlyStudent);
+  const students = check(await query.order("roll")) as StudentRow[];
   const ids = students.map((s) => s.id);
 
   const [weekly, assessments, results, subjects] = await Promise.all([
     fetchAll<WeeklyRow>((a, b) =>
-      supabase
+      db
         .from("weekly_record")
         .select("id, student_id, week_start, unexplained_absences, excused_absences, absent_days, fee_months_due, days_entered, entered_by, source, import_id, entered_at")
         .in("student_id", ids)
@@ -102,22 +111,26 @@ export async function loadClassRows(classId: string): Promise<ClassRows> {
         .range(a, b),
     ),
     fetchAll<AssessmentRow>((a, b) =>
-      supabase
+      db
         .from("assessment")
         .select("id, class_id, subject_id, kind, title, given_on, total_marks, created_by, source, import_id, created_at")
         .eq("class_id", classId)
         .order("id")
         .range(a, b),
     ),
-    fetchAll<ResultRow>((a, b) =>
-      supabase
-        .from("assessment_result")
-        .select("id, assessment_id, student_id, status, marks, entered_by, source, import_id, entered_at")
-        .in("student_id", ids)
-        .order("id")
-        .range(a, b),
-    ),
-    supabase.from("subject").select("id, name").order("name"),
+    Promise.all(
+      groupsOf(ids, 5).map((group) =>
+        fetchAll<ResultRow>((a, b) =>
+          db
+            .from("assessment_result")
+            .select("id, assessment_id, student_id, status, marks, entered_by, source, import_id, entered_at")
+            .in("student_id", group)
+            .order("id")
+            .range(a, b),
+        ),
+      ),
+    ).then((groups) => groups.flat()),
+    db.from("subject").select("id, name").order("name"),
   ]);
 
   return {
@@ -132,7 +145,7 @@ export async function loadClassRows(classId: string): Promise<ClassRows> {
 // Save this week's colours in risk_assessment, so follow-ups have a row to attach to.
 // Only the Class Teacher or Head Teacher may (row-level security), so others skip it.
 // Upsert = insert, or update the row for the same student and week. The AI explanation is never touched.
-export async function saveRiskAssessments(rows: ClassRows, asOf: string): Promise<void> {
+export async function saveRiskAssessments(rows: ClassRows, asOf: string, db: SupabaseClient = supabase): Promise<void> {
   const scored = scoreClass(rows, asOf);
   const payload = scored.map((s) => ({
     student_id: s.student.id,
@@ -144,7 +157,7 @@ export async function saveRiskAssessments(rows: ClassRows, asOf: string): Promis
     rules_version: "v1",
   }));
   if (payload.length === 0) return;
-  check(await supabase.from("risk_assessment").upsert(payload, { onConflict: "student_id,week_start", defaultToNull: false }));
+  check(await db.from("risk_assessment").upsert(payload, { onConflict: "student_id,week_start", defaultToNull: false }));
 }
 
 export type RiskRow = { id: string; student_id: string; week_start: string; level: string; points: number };

@@ -1,235 +1,84 @@
+// app/api/ai/explain/route.ts
+// The AI explanation for one student (based on Sumiaya's first version).
+// 1. Who is asking? Only the student's Class Teacher or the Head Teacher may spend an AI request.
+// 2. The facts come from our database, never from the browser.
+// 3. The AI writes 2 or 3 possible reasons and one action; our code checks the answer (lib/ai/check.ts).
+// 4. A good answer is saved, so opening the page again uses no new request.
+// If anything goes wrong with the AI, the teacher gets our ready-made text instead.
 
+import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { askAi } from "@/lib/ai/ask";
+import { buildBrief } from "@/lib/ai/brief";
+import { backupFor, readSaved, toSaved } from "@/lib/ai/check";
+import { todayInDhaka, weekStartOf } from "@/lib/dates";
+import { loadClassRows, saveRiskAssessments } from "@/lib/db";
 
-const MODEL = "openrouter/free";
+// Free models can be slow: let the server wait a little longer than our own limit (55 seconds, lib/ai/ask.ts)
+export const maxDuration = 75;
 
-type StudentFacts = {
-  unexplainedAbsencesLast10: number;
-  excusedAbsencesLast10: number;
-  previousPercent: number | null;
-  currentPercent: number | null;
-  failedSubjects: number;
-  feeMonthsLate: number;
-  repeatingClass: boolean;
-};
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-type RiskData = {
-  points: number;
-  level: "green" | "amber" | "red";
-  reasons: string[];
-};
-
-function isValidFacts(value: unknown): value is StudentFacts {
-  if (!value || typeof value !== "object") return false;
-
-  const facts = value as Record<string, unknown>;
-
-  const numberFields = [
-    "unexplainedAbsencesLast10",
-    "excusedAbsencesLast10",
-    "failedSubjects",
-    "feeMonthsLate",
-  ];
-
-  for (const field of numberFields) {
-    if (
-      typeof facts[field] !== "number" ||
-      !Number.isFinite(facts[field]) ||
-      (facts[field] as number) < 0
-    ) {
-      return false;
-    }
-  }
-
-  for (const field of ["previousPercent", "currentPercent"]) {
-    const number = facts[field];
-
-    if (
-      number !== null &&
-      (typeof number !== "number" ||
-        !Number.isFinite(number) ||
-        number < 0 ||
-        number > 100)
-    ) {
-      return false;
-    }
-  }
-
-  return typeof facts.repeatingClass === "boolean";
-}
-
-function isValidRisk(value: unknown): value is RiskData {
-  if (!value || typeof value !== "object") return false;
-
-  const risk = value as Record<string, unknown>;
-
-  return (
-    typeof risk.points === "number" &&
-    Number.isInteger(risk.points) &&
-    risk.points >= 0 &&
-    risk.points <= 4 &&
-    ["green", "amber", "red"].includes(String(risk.level)) &&
-    Array.isArray(risk.reasons) &&
-    risk.reasons.length <= 10 &&
-    risk.reasons.every(
-      (reason) =>
-        typeof reason === "string" && reason.length <= 300
-    )
-  );
-}
+const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
+  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) return refuse("Log in first.", 401);
+
+  const body = (await request.json().catch(() => null)) as { studentId?: unknown; week?: unknown; again?: unknown } | null;
+  const studentId = body?.studentId;
+  const week = body?.week;
+  if (typeof studentId !== "string" || !UUID.test(studentId) || typeof week !== "string" || !DAY.test(week)) {
+    return refuse("Student or week missing.", 400);
+  }
+  if (Number.isNaN(Date.parse(week)) || weekStartOf(week) !== week || week > todayInDhaka()) return refuse("That is not a school week.", 400);
+
+  // A connection with this teacher's login, so the database rules (003_policies.sql) apply here too
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
   try {
+    const { data: auth } = await db.auth.getUser(token);
+    if (!auth.user) return refuse("Your login has ended. Log in again.", 401);
+    const allowed = await db.rpc("manages_student", { p_student: studentId });
+    if (allowed.error) throw new Error(allowed.error.message);
+    if (allowed.data !== true) return refuse("Only the Class Teacher or Head Teacher can ask for this student.", 403);
+
+    const found = await db.from("student").select("class_id").eq("id", studentId).maybeSingle();
+    if (found.error) throw new Error(found.error.message);
+    if (!found.data) return refuse("Student not found.", 404);
+
+    const rows = await loadClassRows(found.data.class_id, db, studentId);
+    const student = rows.students[0];
+    if (!student) return refuse("Student not found.", 404);
+    const brief = buildBrief(rows, student, week);
+    if (!brief) return refuse("No warning signs or gaps, so there is nothing to explain.", 400);
+
+    // The answer is saved next to this week's colour, so make sure that row is there
+    await saveRiskAssessments(rows, week, db);
+    const row = () => db.from("risk_assessment");
+    const before = await row().select("ai_explanation").eq("student_id", studentId).eq("week_start", week).maybeSingle();
+    if (before.error) throw new Error(before.error.message);
+    const saved = readSaved(before.data?.ai_explanation, brief);
+    if (saved && saved !== "changed" && body?.again !== true) return NextResponse.json({ suggestion: saved, saved: true });
+
     const apiKey = process.env.OPENROUTER_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "OpenRouter API key is missing.",
-        },
-        { status: 500 }
-      );
+    const asked = apiKey ? await askAi(brief, apiKey) : { ok: false as const, problem: "OPENROUTER_API_KEY is missing" };
+    if (!asked.ok) {
+      // For us, in the server log. The teacher sees the ready-made text and a plain sentence.
+      console.warn(`AI explanation: ready-made text used (${asked.problem})`);
+      return NextResponse.json({ suggestion: backupFor(brief), saved: false });
     }
 
-    const body = await request.json();
-
-    const facts = body?.facts;
-    const risk = body?.risk;
-
-    if (!isValidFacts(facts) || !isValidRisk(risk)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Invalid student risk information.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const prompt = `
-You are a supportive school teacher assistant.
-
-Explain the existing student risk assessment.
-
-STRICT RULES:
-1. Never calculate or change the existing risk score.
-2. Never invent student information.
-3. Explain the warning indicators in simple English.
-4. Suggest exactly three practical teacher actions.
-5. Never blame, shame, or label a student.
-6. Treat fee delays as a possible need for financial support.
-7. Treat excused absences respectfully.
-8. Write a respectful Bangla parent message.
-9. The parent message is only a draft for teacher review.
-10. If information is insufficient, say so clearly.
-
-EXISTING RISK DATA:
-${JSON.stringify({ risk, facts }, null, 2)}
-
-Return ONLY valid JSON with these four fields:
-
-{
-  "explanation": "Short explanation of the existing warning indicators",
-  "teacherActions": [
-    "First supportive action",
-    "Second supportive action",
-    "Third supportive action"
-  ],
-  "parentMessageBangla": "A respectful Bangla message for the parent",
-  "caution": "A reminder that this is an indicator, not a final judgment"
-}
-`;
-
-    const apiResponse = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "X-Title": "DropoutRadar",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are a careful educational support assistant. Return valid JSON only.",
-            },
-            {
-              role: "user",
-              content: prompt,
-            },
-          ],
-          response_format: {
-            type: "json_object",
-          },
-          temperature: 0.4,
-          max_tokens: 1200,
-        }),
-      }
-    );
-
-    const result = await apiResponse.json();
-
-    if (!apiResponse.ok) {
-      console.error("OpenRouter API error:", result);
-
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            result?.error?.message ||
-            "OpenRouter request failed. Check API key, free model availability and quota.",
-        },
-        { status: apiResponse.status }
-      );
-    }
-
-    const responseText =
-      result?.choices?.[0]?.message?.content;
-
-    if (typeof responseText !== "string" || !responseText.trim()) {
-      throw new Error("OpenRouter returned an empty response.");
-    }
-
-    const generated = JSON.parse(responseText);
-
-    if (
-      typeof generated.explanation !== "string" ||
-      !Array.isArray(generated.teacherActions) ||
-      generated.teacherActions.length !== 3 ||
-      !generated.teacherActions.every(
-        (action: unknown) => typeof action === "string"
-      ) ||
-      typeof generated.parentMessageBangla !== "string" ||
-      typeof generated.caution !== "string"
-    ) {
-      throw new Error("Invalid AI response format.");
-    }
-
-    return NextResponse.json({
-      success: true,
-      risk,
-      ai: {
-        explanation: generated.explanation,
-        teacherActions: generated.teacherActions,
-        parentMessageBangla: generated.parentMessageBangla,
-        caution: generated.caution,
-      },
-    });
-  } catch (error) {
-    console.error("OpenRouter explanation error:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          "Could not generate the AI explanation. Please try again.",
-      },
-      { status: 500 }
-    );
+    const at = new Date().toISOString();
+    const save = await row().update({ ai_explanation: toSaved(asked.answer, brief, asked.model, at) }).eq("student_id", studentId).eq("week_start", week);
+    if (save.error) console.error("AI explanation was not saved:", save.error.message);
+    return NextResponse.json({ suggestion: { ...asked.answer, kind: "ai", model: asked.model, at }, saved: !save.error });
+  } catch (e) {
+    console.error("AI explanation:", e instanceof Error ? e.message : e);
+    return refuse("Could not read this student's records. Try again.", 500);
   }
 }

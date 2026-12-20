@@ -46,6 +46,13 @@ function fees(roll: number, w: number): number {
   return roll % 7 === 0 ? 1 : 0;
 }
 
+function absentDays(roll: number, w: number): string | null {
+  if (roll === 3) return w >= 4 ? "Mo,Tu" : "Mo";
+  if (roll === 14 && w >= 4) return w === 4 ? "We" : "Su,Mo";
+  if (roll === 16 && w >= 4) return w === 4 ? "Su,Mo" : "Tu,We";
+  return unexplained(roll, w) === 1 ? ["Su", "Mo", "Tu", "We", "Th"][roll % 5] : null;
+}
+
 export function seedClass(): ClassRows {
   const students: StudentRow[] = NAMES.map((name, i) => ({
     id: `s${i + 1}`,
@@ -63,7 +70,7 @@ export function seedClass(): ClassRows {
       week_start,
       unexplained_absences: unexplained(s.roll, w),
       excused_absences: s.roll === 16 && w >= 4 ? 2 : 0,
-      absent_days: null,
+      absent_days: absentDays(s.roll, w),
       fee_months_due: fees(s.roll, w),
     })),
   );
