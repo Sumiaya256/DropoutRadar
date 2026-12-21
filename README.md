@@ -100,8 +100,8 @@ The interactive Figma prototype demonstrates one school week using fictional sam
 DropoutRadar proposes a school subscription and an organisation-level network plan.
 
 - **School plan:** BDT 24,000 per school per year. This is a proposed price to test during the pilot.
-- **Network plan:** An NGO or school-network head office pays for multiple schools, at a lower price per school.
-- **Communication costs:** SMS and voice-call usage would be included up to an agreed monthly limit.
+- **Network plan:** A school network or central management office can purchase subscriptions for multiple MPO-based schools under one account at a discounted per-school rate.
+- **Communication costs:** SMS costs are estimated at BDT 0.40 per message, while future Bangla voice-call costs will be charged separately or added to the subscription price once introduced.
 
 **Illustrative unit-economics assumption:** For a school with 300 students and 15% flagged, the estimated annual SMS cost is approximately BDT 864, assuming four messages per flagged student per month at BDT 0.40 per SMS. This represents 3.6% of the proposed BDT 24,000 annual school-plan revenue. SMS delivery is planned but not yet implemented; actual costs will depend on message volume and provider pricing. Future Bangla voice-call costs are excluded from this estimate.
 
