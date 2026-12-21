@@ -83,7 +83,7 @@ The interactive Figma prototype demonstrates one school week using fictional sam
 | # | Screen | Intended user | Main features |
 |---:|---|---|---|
 | 1 | Weekly entry | Class teacher | Record absences, test marks, failed subjects and fee status |
-| 2 | Risk list | Class teacher | View the Class 8 overview: 3 Red, 5 Amber and 12 Green students, with reasons |
+| 2 | Risk list | Class teacher | View the Class 8 overview: 2 Red, 6 Amber and 12 Green students, with reasons |
 | 3 | Student page | Class teacher | Review triggered rules, the Bangla explanation and a suggested next step |
 | 4 | Parent message | Parent / school staff | Preview a Bangla voice message and a one-part SMS (63 of 70 characters) |
 | 5 | Follow-up | Head teacher / NGO manager | Track follow-ups due within 7 days, flagged students still enrolled and progress by class |
