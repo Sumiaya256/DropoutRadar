@@ -91,7 +91,7 @@ The interactive Figma prototype demonstrates one school week using fictional sam
 ## Target users and beneficiaries
 
 - **Potential paying customers:** MPO-based non-government secondary schools as the primary market, followed by non-MPO private secondary schools and NGO-run schools. NGOs and donor-funded education organizations may also serve as potential partners.
-- **Primary users:** Class teachers, head teachers and NGO programme managers.
+- **Primary users:** Class teachers, head teachers and MPO based non-government schools.
 - **Beneficiaries:** Students in Grades 6–10 and their parents.
 - **Initial market to explore:** BRAC's education network, reported as including 3,903 schools and learning centres [8]. The proposed approach is to begin with a pilot in 3 schools.
 
